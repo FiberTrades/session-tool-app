@@ -138,7 +138,7 @@ SGAP = 0.048 * SRX
 LEFT_SIDE = cusp_left_side(SX, SCY, SRX, SRY, SA, 77, 125, 259)
 RIGHT_HALF = cusp_right_half(SX + SGAP, SCY, SRX, SRY, SA)
 SMALL = cusp_star((SX + 315.5) / 2, 157.27, 17.5, 17.5, SA)   # its top point on the middle of the black side (the cut to the screen's right edge): x 256.88
-def paths(col):
+def monitor_star_paths(col):   # the split star monitor (live 7 Oct 928ad65 - 29 Nov 2026), kept for reference; viewBox '67.5 116 264 221'
     if PINK_SIDE == 'right':
         return ('<rect x="82.5" y="131" width="234" height="122" rx="5" fill="#000"/><path fill="%s" fill-rule="evenodd" d="%s"/>'
                 '<path fill="%s" fill-rule="evenodd" d="%s"/><path fill="%s" d="%s"/><path fill="%s" d="%s"/>'
@@ -147,13 +147,40 @@ def paths(col):
             '<path fill="%s" d="%s"/><path fill="%s" d="%s"/><path fill="%s" d="%s"/><path fill="%s" d="%s"/>'
             ) % (col, FRAME, col, LEFT_SIDE, col, RIGHT_HALF, col, SMALL, col, FOOT)
 
+# 29 Nov 2026: THE KEY. Nestor wanted the monitor's split star on a tile (inspired by the chunky keys of a pro trading
+# terminal's keyboard), and picked, after many rounds: an almost-flat keycap - one solid pink face (208 x 194, corners 40)
+# on a thin darker-pink base showing 6 below it; the right half a PURE black panel (#000 - #111114 "looks grey") set into a
+# pink rim of 7; ONE star (the small second star read as "AI", dropped), 20% bigger than first drawn (60 across, 72 up and
+# down, cusp sides with handles at .4 on the axes), black on the pink half, pink on the black half.
+# Built as ONE piece: the panel and the star's pink half are cut on the axis, but the face is never two clipped halves -
+# two halves showed a seam line at the top and bottom ("I can see like a line, so I don't like that").
+# Rejected the same day: the small star, the star reaching the edges, a deeper 3D key, a grey ("graphite") black half,
+# an S-shaped split, swap / buy-sell / circular exchange arrows, candlestick, >_ prompt, layers, data screen.
+KEY_SIDE = {PINK: '#b8327a', SILVER: '#9d9da6', '#ffffff': '#c9c9cf'}
+KEY_FACE = 'M56,24 H184 A40,40 0 0 1 224,64 V178 A40,40 0 0 1 184,218 H56 A40,40 0 0 1 16,178 V64 A40,40 0 0 1 56,24 Z'
+KEY_BASE = 'M56,30 H184 A40,40 0 0 1 224,70 V184 A40,40 0 0 1 184,224 H56 A40,40 0 0 1 16,184 V70 A40,40 0 0 1 56,30 Z'
+KEY_STRIP = 'M16,178 V184 A40,40 0 0 0 56,224 H184 A40,40 0 0 0 224,184 V178 A40,40 0 0 1 184,218 H56 A40,40 0 0 1 16,178 Z'  # the base's visible strip, for one-colour copies
+KEY_PANEL = 'M120,31 H184 A33,33 0 0 1 217,64 V178 A33,33 0 0 1 184,211 H120 Z'
+KEY_STAR = 'M120,49 C120,92.2 144,121 180,121 C144,121 120,149.8 120,193 C120,149.8 96,121 60,121 C96,121 120,92.2 120,49 Z'
+KEY_STAR_RIGHT = 'M120,49 C120,92.2 144,121 180,121 C144,121 120,149.8 120,193 Z'
+def paths(col):
+    # base, face, black panel, the whole star black, then its right half in the face colour on top: no clip paths (the
+    # marks are inlined many times in one page, where clip ids would clash) and no seam where black meets black
+    return ('<path fill="%s" d="%s"/><path fill="%s" d="%s"/><path fill="#000" d="%s"/><path fill="#000" d="%s"/><path fill="%s" d="%s"/>'
+            % (KEY_SIDE.get(col, col), KEY_BASE, col, KEY_FACE, KEY_PANEL, KEY_STAR, col, KEY_STAR_RIGHT))
+def mono_paths(col='currentColor'):
+    # one colour (the Settings button): the face with the panel and the star's left half as holes, the star's right half
+    # filled again inside the panel (even-odd), and the base's strip
+    return ('<path fill="%s" fill-rule="evenodd" d="%s %s %s"/><path fill="%s" d="%s"/>' % (col, KEY_FACE, KEY_PANEL, KEY_STAR, col, KEY_STRIP))
+
 def svg(col, vb, w=None, h=None, bg=None):
     size = (' width="%s" height="%s"' % (w, h)) if w else ''
     b = ('<rect x="-1000" y="-1000" width="3000" height="3000" fill="%s"/>' % bg) if bg else ''
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="%s"%s>%s%s</svg>' % (vb, size, b, paths(col))
 
-TIGHT = '67.5 116 264 221'          # the monitor x 71.5-327.5 from y 120, the oval foot to y 333, 4 units of air
-SQUARE = '71 98 257 257'       # centred in a square exactly the logo's width: as big as an icon can show it (Nestor: 'as big as possible')        # centred in a square, for icons: 4px over the mark's width (5 Oct: "too small" next to other app icons with a looser square)
+TIGHT = '14 22 212 204'             # the key x 16-224, y 24-224 (face + base), 2 units of air (the monitor's was '67.5 116 264 221')
+SQUARE = '14 18 212 212'            # centred in a square exactly the key's width (the monitor's was '71 98 257 257')
+OLD_SQUARE = '71 98 257 257'   # centred in a square exactly the logo's width: as big as an icon can show it (Nestor: 'as big as possible')        # centred in a square, for icons: 4px over the mark's width (5 Oct: "too small" next to other app icons with a looser square)
 
 # start clean: only the chosen design lives here (earlier alternatives are in git history)
 for f in glob.glob(os.path.join(OUT, 'session-terminal*')):
@@ -182,7 +209,7 @@ def og():
                 # the name in Nestor's lockup (8 Oct 2026): SESSION Montserrat 700 tracked .33em, TERMINAL 400 tracked .28em, pink
                 '<div style="font-family:Montserrat,sans-serif;font-size:34px;color:%s;line-height:1;white-space:nowrap;display:flex;align-items:baseline">'
                 '<span style="font-weight:700;letter-spacing:.33em">SESSION</span><span style="font-weight:400;letter-spacing:.28em;margin-left:.64em;margin-right:-.28em">TERMINAL</span></div></div>'
-                % (BG, svg(PINK, TIGHT, 251, 210), PINK), BG)
+                % (BG, svg(PINK, TIGHT, 220, 212), PINK), BG)   # the key 220 wide (the monitor was 251 x 210)
 
 pngs = [
     # the installed app's icon on a PC (taskbar, Start menu; manifest purpose 'any'): NO background, the logo edge to edge.
