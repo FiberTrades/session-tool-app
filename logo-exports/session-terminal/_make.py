@@ -161,8 +161,10 @@ KEY_FACE = 'M56,24 H184 A40,40 0 0 1 224,64 V178 A40,40 0 0 1 184,218 H56 A40,40
 KEY_BASE = 'M56,30 H184 A40,40 0 0 1 224,70 V184 A40,40 0 0 1 184,224 H56 A40,40 0 0 1 16,184 V70 A40,40 0 0 1 56,30 Z'
 KEY_STRIP = 'M16,178 V184 A40,40 0 0 0 56,224 H184 A40,40 0 0 0 224,184 V178 A40,40 0 0 1 184,218 H56 A40,40 0 0 1 16,178 Z'  # the base's visible strip, for one-colour copies
 KEY_PANEL = 'M120,31 H184 A33,33 0 0 1 217,64 V178 A33,33 0 0 1 184,211 H120 Z'
-KEY_STAR = 'M120,49 C120,92.2 144,121 180,121 C144,121 120,149.8 120,193 C120,149.8 96,121 60,121 C96,121 120,92.2 120,49 Z'
-KEY_STAR_RIGHT = 'M120,49 C120,92.2 144,121 180,121 C144,121 120,149.8 120,193 Z'
+# 29 Nov evening: the star 10% bigger again about its centre (120,121) - picked from current / +5% / +10% side by side
+# (was 'M120,49 C120,92.2 144,121 180,121 C144,121 120,149.8 120,193 C120,149.8 96,121 60,121 C96,121 120,92.2 120,49 Z')
+KEY_STAR = 'M120,41.8 C120,89.32 146.4,121 186,121 C146.4,121 120,152.68 120,200.2 C120,152.68 93.6,121 54,121 C93.6,121 120,89.32 120,41.8 Z'
+KEY_STAR_RIGHT = 'M120,41.8 C120,89.32 146.4,121 186,121 C146.4,121 120,152.68 120,200.2 Z'
 def paths(col):
     # base, face, black panel, the whole star black, then its right half in the face colour on top: no clip paths (the
     # marks are inlined many times in one page, where clip ids would clash) and no seam where black meets black
