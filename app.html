@@ -94749,7 +94749,9 @@ window.__stAZ = (function () {
   }
   // the session is over: in Live the market is closed (when it opens, for a market that opens Sunday evening); picking another day
   // is Replay's (Nestor, 26 Oct 2026: "the pick another day i think is more suited for trade replay and not for live charts")
-  function mktOpens(){ if (!S || !S.sym || S.sym.cls === 'crypto') return ''; try { var now = nowS() * 1000, f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', hourCycle: 'h23' });
+  // only for the markets on the forex week (forex, gold and silver, the indices): a stock or anything else opens when its own exchange
+  // says (US stocks: Sunday 21:00 New York from 6 Dec 2026), so no time is promised for it
+  function mktOpens(){ if (!S || !S.sym || !/^(fx|metal|index)$/.test(S.sym.cls)) return ''; try { var now = nowS() * 1000, f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', hourCycle: 'h23' });
       var q0 = {}; f.formatToParts(new Date(now)).forEach(function(q){ q0[q.type] = q.value; }); if (!(q0.weekday === 'Sat' || (q0.weekday === 'Fri' && +q0.hour >= 17) || (q0.weekday === 'Sun' && +q0.hour < 17))) return '';   // a weekday's 17:00 New York: the next day opens at once (Live moves to it)
       for (var i = 0; i < 4; i++) { var d = new Date(now + i * 864e5); for (var h = 20; h <= 23; h++) { var t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), h, 0, 0); if (t <= now) continue;
         var pp = {}; f.formatToParts(new Date(t)).forEach(function(q){ pp[q.type] = q.value; }); if (pp.weekday === 'Sun' && +pp.hour === 17) { var ld = new Date(t); return DAYS[L()][ld.getDay()] + ' ' + hm(Math.floor(t / 1000)); } } } } catch (e) {} return ''; }
@@ -100287,7 +100289,7 @@ window.__stAZ = (function () {
     _accs: function(){ return lvAccs().map(function(o){ return String(o.lg); }); },
     look: function(){ return look(); }, lookBars: function(a){ return lookBars(a); },
     greetInfo: function(){ if (!S || !S.live) return null; var n = nowS(), d = new Date(S.day + 'T12:00:00');
-      return { sym: (S.ea && S.ea.raw) || S.sym.name, ea: !!(S.ea && (lvFresh(S) || !S.ea.hub)), closed: n >= S.f.close, dayName: dayName(d) }; },
+      return { sym: (S.ea && S.ea.raw) || S.sym.name, ea: !!(S.ea && (lvFresh(S) || !S.ea.hub)), closed: n >= S.f.close && !(S.px && S.px.c && Date.now() - S.px.c < 300000), dayName: dayName(d) }; },   // never "closed" while its price moves
     _ord: function(){ return LV.ord || null; }, _chimes: function(){ return LV.chimes || 0; }, _mmLive: function(){ return !!LV.mmStash; }, _lvset: function(){ return LV.set || {}; }, _accHtml: function(o){ return lvAccHtml(!!o); },
     // the hub (EA 9.02) and the symbols on screen it serves (no chart of their own)
     hub: function(){ if (!lvData()) return null; var k = hubKey(); if (!k) return null; var hs = []; allFeeds().forEach(function(F){ if (F.ea && F.ea.hub && hs.indexOf(F.ea.raw) < 0) hs.push(F.ea.raw); }); return { hub: k, hs: hs.join(',') }; },
@@ -100964,9 +100966,10 @@ window.__stAZ = (function () {
     if (sym.cls === 'crypto' || /^(BTC|ETH|XRP|LTC|SOL)/.test(k)) return T('Crypto', 'Cripto');
     if (/OIL|WTI|BRENT|XTI|XBR|NGAS/.test(k)) return T('Energy', 'Energía');
     return (PL_NM[k.slice(0, 3)] && PL_NM[k.slice(3, 6)]) ? 'Forex' : ''; }
-  function plMktOpen(sym, q){ var d = new Date(nowS() * 1000), wd = d.getUTCDay(), hr = d.getUTCHours(), cr = sym.cls === 'crypto' || /^(BTC|ETH|XRP|LTC|SOL)/.test(String(sym.key || ''));
-    if (!cr && (wd === 6 || (wd === 0 && hr < 21) || (wd === 5 && hr >= 22))) return false;   // the weekend (crypto trades through it)
-    var last = Math.max((q && q.ch) || 0, (S.px && S.px.c) || 0); return !!last && Date.now() - last < 300000; }
+  // open = its price moved in the last 5 minutes, whatever the clock says (Nestor, 29 Nov 2026: US stocks trade 23 hours a day, 5 days
+  // a week from 6 Dec 2026 - Sunday 21:00 to Friday 20:00 New York with an hour's pause each evening - and brokers may stretch other
+  // markets' hours too; the live prices are the one timetable that is always right). It was the forex weekend by the clock.
+  function plMktOpen(sym, q){ var last = Math.max((q && q.ch) || 0, (S.px && S.px.c) || 0); return !!last && Date.now() - last < 300000; }
   function plDayHL(){ var B = S && S.base; if (!B || !B.length) return null; var k = keyOf(1440, B[B.length - 1].time), hi = -Infinity, lo = Infinity, v = 0;
     for (var i = B.length - 1; i >= 0; i--) { var x = B[i]; if (keyOf(1440, x.time) !== k) break; if (x.high > hi) hi = x.high; if (x.low < lo) lo = x.low; if (x.vol != null) v += +x.vol || 0; }
     return isFinite(hi) && isFinite(lo) ? { hi: hi, lo: lo, v: v } : null; }
