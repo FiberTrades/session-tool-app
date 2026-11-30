@@ -82,6 +82,8 @@
     ok('Troy\'s message lands: he is off the line', /^JamesStrategy is typing…$/.test(line()), line());
     typ({ payload: { id: TROY, ch: 'ch-elsewhere', name: 'Troy' } }); await W(150);
     ok('typing in another channel does not show here', /^JamesStrategy is typing…$/.test(line()), line());
+    typ({ payload: { id: TROY, name: 'Troy' } }); await W(150);
+    ok('an app from before the update (no channel sent): still shown', /Troy/.test(line()), line());
     await W(5600);
     ok('stops typing: the line goes after 5 seconds', line() === '', line());
     typ({ payload: { id: ADMIN, ch: 'ch-chat', name: 'Nestor' } }); await W(150);
