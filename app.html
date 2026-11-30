@@ -48902,6 +48902,8 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
     // fresh reload muted until the next tap — best effort.)
     let _bbWantSound = !!(data.settings && data.settings.bloombergSound);
     let _bbRestoring = false, _bbRestoreTimer = null;
+    var _bbTouchAt = 0;   // the last time focus went into the player (a click or key on its own controls)
+    window.addEventListener('blur', function () { setTimeout(function () { try { if (bbFloaterIframe && document.activeElement === bbFloaterIframe) _bbTouchAt = Date.now(); } catch (e) {} }, 0); });
     function bbPost(msg) {
       try { if (bbFloaterIframe && bbFloaterIframe.contentWindow) bbFloaterIframe.contentWindow.postMessage(JSON.stringify(msg), '*'); } catch (_) {}
     }
@@ -48948,6 +48950,13 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
         let dd; try { dd = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (_) { return; }
         if (!dd || dd.event !== 'infoDelivery' || !dd.info || typeof dd.info.muted !== 'boolean') return;
         if (_bbRestoring) return; // ignore the initial muted state while we restore
+        /* Muted without the trader touching the player: YouTube's live player restarts itself after a stream hiccup and comes back
+           muted (the embed's mute=1). Put the sound back and keep the saved choice (Nestor, 30 Nov 2026: "muting itself from time to
+           time"). A real mute is a click or key inside the player, which moves focus into it first. */
+        if (dd.info.muted && _bbWantSound && !_bbMutedForPopout && Date.now() - _bbTouchAt > 4000 && document.activeElement !== bbFloaterIframe) {
+          window.__bbSelfMutes = (window.__bbSelfMutes || 0) + 1;
+          bbApplySound(); _bbArmSoundOnGesture(); return;
+        }
         const wantSound = !dd.info.muted;
         if (wantSound !== _bbWantSound) {
           _bbWantSound = wantSound;
