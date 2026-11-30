@@ -89395,6 +89395,16 @@ window.__stAZ = (function () {
     var d=new Date(ts*1000);
     return WD[d.getDay()]+' '+d.getDate()+' '+MO[d.getMonth()]+" '"+String(d.getFullYear()).slice(-2)+'  '+_hm(ts);
   }catch(_){ return _hm(ts); } }
+  /* News this week's range, readable (30 Nov 2026, Nestor asked what '11-30 -> 12-06 · UTC' meant): '30 Nov – 6 Dec · UK time'.
+     Day-month in the app's language, and the clock named by place (the list's times are on this device's clock). */
+  window.__stNwRange=function(from,to){ var T=function(e,x){ try{ return window._stT?window._stT(e,x):e; }catch(_){ return e; } };
+    var d=function(v){ try{ return new Date(v+'T12:00:00Z').toLocaleDateString(T('en-GB','es-ES'),{day:'numeric',month:'short',timeZone:'UTC'}).replace('.',''); }catch(_){ return v; } };
+    var z='', tz=''; try{ tz=Intl.DateTimeFormat().resolvedOptions().timeZone||''; }catch(_){}
+    if(tz==='Europe/London') z=T('UK time','hora de Reino Unido');
+    else if(tz==='UTC'||tz==='Etc/UTC') z='UTC';
+    else if(tz.indexOf('/')>0){ var c=tz.split('/').pop().replace(/_/g,' '); z=T(c+' time','hora de '+c); }
+    else z=_tzLabel();
+    return d(from)+' – '+d(to)+(z?' · '+z:''); };
   function _tzLabel(){ try{ var m=-new Date().getTimezoneOffset(); if(m===0) return 'UTC'; var s=m<0?'-':'+', a=Math.abs(m); return 'UTC'+s+Math.floor(a/60)+(a%60?(':'+String(a%60).padStart(2,'0')):''); }catch(_){ return ''; } }
   function uid(){ try{ return (window.currentUser&&window.currentUser.id)||null; }catch(_){ return null; } }
   function L(en,es){ try{ return document.documentElement.lang==='es'?es:en; }catch(_){ return en; } }
@@ -91659,7 +91669,7 @@ window.__stAZ = (function () {
     if(pack){ S.newsRows=pack.rows; buildNewsMarks(); }
     // Say which clock the times are on, and name the local one when it differs — this is the
     // panel that sits between a UTC chart and a local-time calendar.
-    el('strp-newsweek').textContent=pack?(pack.from+' → '+pack.to+' · '+_tzLabel()):'';
+    el('strp-newsweek').textContent=pack?window.__stNwRange(pack.from,pack.to):'';
     renderNews(pack,body,{span:[S.entryTs,S.exitTs]}); return true;
   }
   /* Clicking a badge opens the week and jumps to that release rather than leaving the reader to
@@ -95796,7 +95806,7 @@ window.__stAZ = (function () {
   async function nwLoad(){ var x = NW.el, W = window.__stReplay && window.__stReplay._newsWeek; if (!x || !W || !S) return; var tok = ++NW.tok, body = x.querySelector('.strp-newsbody'), keep = body.scrollTop;
     if (!body.firstChild) W.msg(body, T('Loading…', 'Cargando…'));
     var pack = await W.load(S.now); if (tok !== NW.tok || x !== NW.el || !S) return;
-    x.querySelector('.strp-newsweek').textContent = pack ? (pack.from + ' → ' + pack.to + ' · ' + W.tz()) : '';
+    x.querySelector('.strp-newsweek').textContent = pack ? window.__stNwRange(pack.from, pack.to) : '';
     W.render(body, pack, { hideAfter: S.live ? null : S.now }); body.scrollTop = keep; }
   function layersMenu(anchor, refresh){
     if (!(refresh && LAYP && panes.indexOf(LAYP) >= 0)) LAYP = showTgt(); var tp = LAYP;
@@ -100834,7 +100844,7 @@ window.__stAZ = (function () {
     var W = window.__stReplay && window.__stReplay._newsWeek, k = (S.live ? 'live' : 'rp') + '|' + Math.floor((S.now || 0) / 86400000); if (!W) return;
     if (!force && k === PLNW.key && Date.now() - PLNW.at < 60000) return; PLNW.key = k; PLNW.at = Date.now();
     var body = c.querySelector('.pl-nwb'), tok = ++PLNW.tok, keep = body.scrollTop; if (!body.firstChild) W.msg(body, T('Loading…', 'Cargando…'));
-    W.load(S.now).then(function(pack){ if (tok !== PLNW.tok || !S) return; plTxt(c.querySelector('.pl-nws'), pack ? pack.from.slice(5) + ' → ' + pack.to.slice(5) + ' · ' + W.tz() : '');
+    W.load(S.now).then(function(pack){ if (tok !== PLNW.tok || !S) return; plTxt(c.querySelector('.pl-nws'), pack ? window.__stNwRange(pack.from, pack.to) : '');
       W.render(body, pack, { hideAfter: S.live ? null : S.now });
       plNwHh(body); if (!body._plhh) { body._plhh = 1; body.addEventListener('scroll', function(){ plNwHh(body); }, { passive: true }); }   // the header's height: one line wide, two narrow
       body.querySelectorAll('.strp-nrow:not(.strp-nhdr):not(.hol)').forEach(function(r){ var n = r.querySelectorAll('.strp-nnum'); if (n.length && [].every.call(n, function(x){ return !/[0-9]/.test(x.textContent); })) r.classList.add('pl-nn'); });
