@@ -23,7 +23,7 @@
     var c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; var g = c.getContext('2d'); g.drawImage(img, 0, 0);
     var count = function (x, y, w, h, f) { var d = g.getImageData(x, y, w, h).data, n = 0; for (var q = 0; q < d.length; q += 4) if (f(d[q], d[q + 1], d[q + 2])) n++; return n; };
     // the mark's box: left of the wordmark, at the card's top left (the card's own pixels are twice its layout's)
-    var X = 2 * 98, Y = 2 * 80, Wd = 2 * 72, Hd = 2 * 66;
+    var X = 2 * 98, Y = 2 * 80, Wd = 2 * 50, Hd = 2 * 66;   // the mark alone (50 wide): the pink name starts just after it
     var pink = count(X, Y, Wd, Hd, function (r, g2, b) { return r > 235 && g2 > 60 && g2 < 110 && b > 150 && b < 195; });
     var black = count(X, Y, Wd, Hd, function (r, g2, b) { return r < 4 && g2 < 4 && b < 4; });
     ok('the mark: the monitor\'s pink (#fc52ab) frame and stand', pink > 3000, pink);
@@ -32,7 +32,9 @@
     ok('...and none of the old cube\'s lighter pink', cube < 40, cube);
     // the mark's right edge (its last pink column) and the wordmark's first letter (the first light column after it)
     var col = function (x, f) { return count(x, Y, 1, Hd, f) > 0; }, isPink = function (r, g2, b) { return r > 200 && g2 < 120 && b > 140; }, isText = function (r, g2, b) { return r > 200 && g2 > 200 && b > 200; };
-    var mr = -1, tl = -1; for (var cx = X; cx < X + 2 * 200; cx++) { if (col(cx, isPink)) mr = cx; else if (mr > 0 && col(cx, isText)) { tl = cx; break; } }
+    // the wordmark is pink too since 30 Nov 2026 (the brand lockup), so it is the first pink column after a pink-free gap
+    var mr = -1, tl = -1, gap = false; for (var cx = X; cx < X + 2 * 200; cx++) { var pk = col(cx, isPink); if (pk && !gap) mr = cx; else if (!pk && mr > 0) gap = true; else if (pk && gap) { tl = cx; break; } }
+    ok('the name is the pink lockup, not white', tl > 0 && count(tl, Y, 2 * 60, Hd, isText) < 20, tl);
     ok('the wordmark sits beside the mark, a clear gap between (about 16 px)', mr > X && tl > mr && (tl - mr) >= 2 * 12 && (tl - mr) <= 2 * 26, [mr, tl, (tl - mr) / 2]);
   } catch (e) { ok('test ran', false, String(e && e.stack || e)); }
   finally { HTMLAnchorElement.prototype.click = realClick; if (hist0 !== null) data.history = hist0; }
