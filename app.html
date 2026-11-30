@@ -59947,6 +59947,12 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
         '.dcx-member .dcx-typ i{width:4px;height:4px;border-radius:50%;background:#fff;animation:dcxtyp 1.3s infinite ease-in-out;}' +
         '.dcx-member .dcx-typ i:nth-child(2){animation-delay:.18s;}' +
         '.dcx-member .dcx-typ i:nth-child(3){animation-delay:.36s;}' +
+        '.dcx-typing{position:relative;height:0;margin:0 16px;z-index:3;background:inherit;pointer-events:none;}' +
+        '.dcx-typing>span{position:absolute;left:2px;bottom:3px;display:inline-flex;align-items:center;gap:7px;max-width:100%;font-size:12px;line-height:16px;color:#8b8794;background:inherit;padding:1px 8px 1px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
+        '.dcx-typing>span b{font-weight:600;color:#c9c6d0;}.stpr-win.pl-lt .dcx-typing>span b{color:#131722;}' +
+        '.dcx-typing .dcx-tdots{display:inline-flex;gap:3px;flex:none;}.dcx-typing .dcx-tdots i{width:4px;height:4px;border-radius:50%;background:currentColor;animation:dcxtyp 1.3s infinite ease-in-out;}' +
+        '.dcx-typing .dcx-tdots i:nth-child(2){animation-delay:.18s;}.dcx-typing .dcx-tdots i:nth-child(3){animation-delay:.36s;}' +
+        '.dcx-root .dcx-msgs{padding-bottom:24px;}' +   /* room for the typing line, so it never covers the last message */
         '@keyframes dcxtyp{0%,70%,100%{transform:translateY(0);opacity:.45;}35%{transform:translateY(-2px);opacity:1;}}' +
         '.dcx-attach,.dcx-menu{background:#0a0a0a;}.dcx-emoji,.dcx-gif,.dcx-modal-card{background:#141414;}' +
         '.dcx-modal-card input,.dcx-modal-card select,.dcx-gif input,.dcx-role-name,.dcx-role-add input#dcx-newrole{background:#000000;border-color:#242424;}' +
@@ -60098,6 +60104,7 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
           '<div class="dcx-gif" id="dcx-gif"><input id="dcx-gif-q" placeholder="'+window._stT('Search GIFs','Buscar GIFs')+'"><div class="dcx-gif-grid" id="dcx-gif-grid"></div><div style="font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:#8a8792;text-align:center;">Powered by GIPHY</div></div>' +
           '<div class="dcx-replybar" id="dcx-replybar" style="display:none"></div>' +
           '<div class="dcx-pending" id="dcx-pending" style="display:none;"></div>' +
+          '<div class="dcx-typing" id="dcx-typing"></div>' +   /* "Troy is typing..." for this channel (Nestor, 30 Nov 2026: "when a user is writing can we see something in here that tells us that?") */
           '<div class="dcx-composer">' +
             '<div class="dcx-pbbar" id="dcx-pbbar" style="display:none;"></div>' +   /* #playbooks: Share a playbook, inside the (read-only) box */
             '<div class="dcx-attach" id="dcx-attach">' +
@@ -60151,7 +60158,7 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
       var ta=G('dcx-input');
       ta.addEventListener('keydown', function(e){ if(_mentSt){ if(e.key==='ArrowDown'){ e.preventDefault(); _mentSt.sel=(_mentSt.sel+1)%_mentSt.items.length; _mentRender(); return; } if(e.key==='ArrowUp'){ e.preventDefault(); _mentSt.sel=(_mentSt.sel-1+_mentSt.items.length)%_mentSt.items.length; _mentRender(); return; } if(e.key==='Enter'||e.key==='Tab'){ e.preventDefault(); _mentPick(_mentSt.sel); return; } if(e.key==='Escape'){ e.preventDefault(); _mentClose(); return; } } if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendText(); } });
       ta.addEventListener('blur', function(){ setTimeout(_mentClose, 140); });
-      ta.addEventListener('input', function(){ ta.style.height='auto'; ta.style.height=Math.min(260,ta.scrollHeight)+'px'; try{ var _n=Date.now(); if(presence&&currentUser&&_n-_lastType>1800){ _lastType=_n; presence.send({type:'broadcast', event:'typing', payload:{id:currentUser.id}}); } }catch(e){} _mentScan(); });
+      ta.addEventListener('input', function(){ ta.style.height='auto'; ta.style.height=Math.min(260,ta.scrollHeight)+'px'; try{ var _n=Date.now(); if(presence&&currentUser&&_n-_lastType>1800){ _lastType=_n; presence.send({type:'broadcast', event:'typing', payload:{id:currentUser.id, ch:(cur&&cur.id)||null, name:myName()}}); } }catch(e){} _mentScan(); });
       try{ if(root && !root.__mentDeleg){ root.__mentDeleg=1; root.addEventListener('input', function(_e){ if(_e.target && _e.target.id==='dcx-edit-input'){ try{ _mentScan(); }catch(__){} try{ _e.target.style.height='auto'; _e.target.style.height=Math.min(2400,_e.target.scrollHeight)+'px'; }catch(__2){} } }); } }catch(e){}
       /* Editing: Enter saves, Shift+Enter is a new line, Esc cancels (the Save button stays). While the
          @-mention list is open, its keys win - exactly as in the compose box. */
@@ -61373,7 +61380,7 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
         if(b.__wired) return; b.__wired=true;
         b.addEventListener('click', function(){ window.STQueue.retry(b.getAttribute('data-oid')); });
       }); }catch(e){} }
-    function append(m){ if(seen[m.id]) return; seen[m.id]=true; _trHoldNew(m); msgs.push(m); repaint(); }
+    function append(m){ if(seen[m.id]) return; seen[m.id]=true; _trHoldNew(m); msgs.push(m); repaint(); if(m.sender_id&&typing[m.sender_id]){ delete typing[m.sender_id]; try{ renderMembers(presence?presence.presenceState():{}); }catch(e){} renderTyping(); } }
     function idx(id){ for(var i=0;i<msgs.length;i++) if(msgs[i].id===id) return i; return -1; }
     /* Spinner only appears if a load actually takes a moment (>250ms). Fast/cached
        loads never flash it; slow ones show it early. The timer starts at the FIRST
@@ -61395,7 +61402,7 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
       }).catch(function(){ loadingOld=false; }); }
     function wireOlder(){ if(olderWired) return; var box=G('dcx-msgs'); if(!box) return; olderWired=true;
       box.addEventListener('scroll', function(){ if(box.scrollTop<=60 && !loadingOld && !noMoreOld) loadOlder(); }, {passive:true}); }
-    function subscribe(){ try{ if(chan) sb.removeChannel(chan); }catch(e){} if(!cur) return;
+    function subscribe(){ try{ if(chan) sb.removeChannel(chan); }catch(e){} try{ renderTyping(); }catch(e){} if(!cur) return;
       chan=sb.channel('chan:'+cur.id)
         .on('postgres_changes',{event:'INSERT',schema:'public',table:'channel_messages',filter:'channel_id=eq.'+cur.id},function(p){ if(p.new) append(p.new); })
         .on('postgres_changes',{event:'UPDATE',schema:'public',table:'channel_messages',filter:'channel_id=eq.'+cur.id},function(p){ var m=p.new; if(!m) return; var i=idx(m.id); if(i>=0){ var _same=msgs[i].body===m.body&&msgs[i].body_es===m.body_es; if(_same){ msgs[i]=m; if(editingId!==m.id) repaint(); return; } if(currentUser&&m.sender_id===currentUser.id){ msgs[i]=m; _trForget(m.id); if(editingId!==m.id) repaint(); return; } _trEditHold(m); } })
@@ -62427,11 +62434,22 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
     // ---- GIF ----
     function gifLoad(q){ var grid=G('dcx-gif-grid'); if(!grid) return; grid.innerHTML='<div class="dcx-gif-msg">Loading\u2026</div>'; var base='https://api.giphy.com/v1/gifs/'; var url=q?(base+'search?api_key='+encodeURIComponent(GIPHY_KEY)+'&q='+encodeURIComponent(q)+'&limit=24&rating=g&bundle=messaging_non_clips'):(base+'trending?api_key='+encodeURIComponent(GIPHY_KEY)+'&limit=24&rating=g'); fetch(url).then(function(r){return r.json();}).then(function(d){ var items=(d&&d.data)||[]; var h=''; items.forEach(function(g){ var im=g&&g.images; if(!im) return; var pv=im.fixed_width||im.fixed_height_small, sd=im.fixed_height||im.downsized_medium||im.original; if(!pv||!sd) return; h+='<img loading="lazy" alt="" src="'+esc(pv.url)+'" data-send="'+esc(sd.url)+'">'; }); grid.innerHTML=h||'<div class="dcx-gif-msg">No GIFs found.</div>'; grid.querySelectorAll('img[data-send]').forEach(function(im){ im.addEventListener('click', function(){ var u=im.getAttribute('data-send'); G('dcx-gif').classList.remove('open'); if(cur&&currentUser) insertMsg({ channel_id:cur.id, sender_id:currentUser.id, attachment_url:u, attachment_type:'image', attachment_name:'gif' }); }); }); }).catch(function(){ grid.innerHTML='<div class="dcx-gif-msg">Couldn\u2019t load GIFs.</div>'; }); }
 
+    // ---- "Troy is typing..." above the message box: only people typing in the channel you are looking at ----
+    var typingAt={}, _typRT=null;
+    function renderTyping(){ var el=G('dcx-typing'); if(!el) return; clearTimeout(_typRT); var now=Date.now(), names=[];
+      for(var k in typing){ var a=typingAt[k]; if(!a||!cur||a.ch!==cur.id||now-typing[k]>=5000) continue; var nm=a.name; if(!nm){ try{ (roster||[]).forEach(function(u){ if(u&&u.id===k) nm=u.name; }); }catch(e){} } names.push(stripEmoji(nm||'')||'Trader'); }
+      if(!names.length){ el.innerHTML=''; return; }
+      var T=window._stT, who;
+      if(names.length===1) who='<b>'+esc(names[0])+'</b> '+T('is typing','está escribiendo');
+      else if(names.length===2) who='<b>'+esc(names[0])+'</b> '+T('and','y')+' <b>'+esc(names[1])+'</b> '+T('are typing','están escribiendo');
+      else who=T('Several people are typing','Varias personas están escribiendo');
+      el.innerHTML='<span><span class="dcx-tdots"><i></i><i></i><i></i></span><span>'+who+'…</span></span>';
+      _typRT=setTimeout(renderTyping, 1000); }
     // ---- presence (who's online) ----
     function startPresence(){ try{ if(presence) sb.removeChannel(presence); }catch(e){} if(!currentUser) return;
       presence=sb.channel('community-presence',{ config:{ presence:{ key: currentUser.id } } });
       presence.on('presence',{event:'sync'}, function(){ renderMembers(presence.presenceState()); });
-      presence.on('broadcast',{event:'typing'}, function(msg){ var id=msg&&msg.payload&&msg.payload.id; if(!id||id===currentUser.id) return; typing[id]=Date.now(); try{ renderMembers(presence.presenceState()); }catch(e){} clearTimeout(_typingT); _typingT=setTimeout(function(){ for(var k in typing){ if(Date.now()-typing[k]>=5000) delete typing[k]; } try{ renderMembers(presence.presenceState()); }catch(e){} }, 5200); });
+      presence.on('broadcast',{event:'typing'}, function(msg){ var id=msg&&msg.payload&&msg.payload.id; if(!id||id===currentUser.id) return; typing[id]=Date.now(); typingAt[id]={ ch:msg.payload.ch||null, name:msg.payload.name||'' }; try{ renderMembers(presence.presenceState()); }catch(e){} renderTyping(); clearTimeout(_typingT); _typingT=setTimeout(function(){ for(var k in typing){ if(Date.now()-typing[k]>=5000) delete typing[k]; } try{ renderMembers(presence.presenceState()); }catch(e){} renderTyping(); }, 5200); });
       presence.subscribe(function(status){ if(status==='SUBSCRIBED'){ presence.track({ id:currentUser.id, name:myName(), avatar:myAvatar(), status:(typeof effStatus==='function'?effStatus():_status) }); } });
     }
     function stripEmoji(s){ try{ return String(s||'').replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{20E3}\u{1F1E6}-\u{1F1FF}]/gu,'').replace(/\s+/g,' ').trim(); }catch(e){ return String(s||''); } }
