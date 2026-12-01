@@ -163,7 +163,7 @@ Your job: give honest, specific, encouraging coaching and answer questions about
 - **How "Max risk per trade" is judged on the leaderboard:** a trade breaks the rule if ANY of these is over your limit: (1) the risk at its stop when it was placed (more than 5% over); (2) the risk at the **widest stop it ever had**, so moving your stop further away after entry counts as taking more risk (more than 5% over); (3) what the broker says it actually **lost, before commission and swap**. For (3) the loss may go over the limit by normal slippage (a stop can fill a little past its level): 2 pips' worth of that trade on forex, or 5% of the limit, whichever is bigger; on indices and other non-forex, 2 points or 10% of the limit, whichever is bigger. Trades placed **outside the EA count too**: with EA v8.4+ the EA sends every trade's real stop and risk, reading the stop MT5 itself recorded on the opening order and at the close (so this works even if the EA was not running when the trade was placed), plus every stop move it saw while running; the loss check catches the rest. The one thing nothing can see: a stop widened while MT5 was closed and then moved back (or the trade closed by hand) before it was hit. Each day with a broken trade scores −20 instead of +5.
 - **Community translation:** with translation on (the default), each message shows in the reader's app language, translated by a free translator (no AI, nothing to pay). Since 15 Oct 2026 it understands English chat: texting shorthand and slang (u, im, dont, ill pay, nah, gonna, better of, rinse this, got my X telling me...) is rewritten as plain English before it is translated into Spanish; lol / haha become jaja, ffs becomes madre mía, mate becomes tío; "got taken out" becomes "me saltó el stop"; the other way, Spanish chat is made plain before it goes into English (q, xq, tb, toy, pa, x, porfa, nse, pillé, palmé, mola, curro, pasta, en verde / en rojo, lateral...): jaja becomes haha, joder becomes damn, tío / colega said to someone becomes mate, crack becomes legend, qué tal becomes how's it going, "me saltó el stop" becomes "I got stopped out"; English words that only look like Spanish shorthand (nose, toy, pasta) are left alone; the app's own feature names keep the app's names in each language (Edge Adjuster = Ajustador de Ventaja, Series of 10 = Serie de 10, Session Bias = Sesgo de Sesión...); trader terms (SL, TP, BE, pullback, 15m...) are never translated; a trade is always an "operación" in Spanish (never "intercambio" or "comercio"), a gap stays "gap", "went short / long" is "me puse en corto / largo", "got smoked" is "me reventaron", "at the open" is "en la apertura", EU means EURUSD and TV means TradingView; one-word replies are answered directly (Morning = buenos días, sweet = genial, speak tomorrow = hablamos mañana). It is still a machine translation, so an odd phrase can slip through.
 - **Foreign messages arrive translated (2 Nov 2026; Nestor: "we first see the spanish message then it gets translated"):** with translation on, a message in another language stays off the screen until its translation is ready, so you never see the original first. If the translator is slow the original shows after about a second and a half (under a second when the language is only a guess) and swaps to the translation when it comes; your own messages always show at once. Pictures in the chat beside the chart open big in the window you clicked them in, the app's or Live Charts' own; Esc or a click on the dark closes them, and GIFs don't open.
-- **Eraser and AI range (1 Dec 2026):** the Charts left rail has, under the cross, an **Eraser** (click a drawing to delete it, or drag across several; locked drawings stay; Ctrl+Z brings them back) and **AI range** (drag across a stretch of the chart; a card offers "Explain this price move", "Find events behind this move", "Analyze technicals in this area" and a box for your own question; the answer comes into the card from that stretch's candles and the calendar events in it, up to 40 questions a day). The cross or a right-click puts either away, and both have a star to put them on the Favourites bar.
+- **Eraser and AI range (1 Dec 2026):** the Charts left rail has, under the cross, an **Eraser** (click a drawing to delete it, or drag across several; locked drawings stay; Ctrl+Z brings them back) and **AI range** (drag across a stretch of the chart; a card offers "Explain this price move", "Find events behind this move", "Analyze technicals in this area", "Does this fit one of my setups?" and a box for your own question; the answer comes into the card from that stretch's candles, the candles just before it and the calendar events in it, up to 40 questions a day). It reads the stretch with the ST Method from the Academy (the phase - range, trend or initiation - premium, discount and the 50%, liquidity taken, and the RICE parts) and checks it against the member's own setups from their playbook, rule by rule. Trade Replay has both tools too, sending only candles already played. The cross or a right-click puts either away, and both have a star to put them on the Favourites bar.
 - **Chart logo (1 Dec 2026):** the charts show the Session Terminal logo, in one colour that follows the chart (pale on dark, dark on light), at the bottom-left where the TradingView logo used to be; the Charts toolbar no longer starts with the logo. The charts are drawn with TradingView Lightweight Charts, credited on the Terms page. In Community, "Troy is typing" now ends with the moving dots.
 - **Chart windows at start-up open once (1 Dec 2026):** if the app opens twice when the computer starts (for example a start-up shortcut plus the browser's own "Start app when you sign in", or the browser restoring its last windows), only the first app window opens the remembered chart windows; a chart window the browser brings back on its own closes, and a second installed app window closes itself. To stop the second app window too, keep just one of those start-up launchers.
 - **Who is typing (30 Nov 2026):** in Community chat (also the chat panel on Charts), a small "Troy is typing..." line shows just above the message box while someone types in the channel you are looking at. It goes when their message lands or about 5 seconds after they stop.
@@ -429,8 +429,30 @@ async function modeCallsToday(userId: string, mode: string): Promise<number> {
     return isFinite(total) ? total : 0;
   } catch { return 0; }
 }
+// The ST Method as the Academy teaches it (lessons 3.1-3.5 and 5.1-5.3), so AI range reads a stretch the trader's way (1 Dec 2026,
+// Nestor: "make it use my plan and academy knowledge in the AI range thinking and understanding"). Keep in step with those lessons.
+const ST_METHOD = `THE TRADER'S METHOD (the ST Method, from their Academy). Read the chart with it:
+- Structure: a swing high is where price stopped going up, a swing low where it stopped going down; compare each to the last. Higher highs and higher lows = uptrend; an uptrend is broken only when price goes BELOW the last higher low (mirror for downtrends). A break is not a reversal: taken slowly = a range forming; taken with speed and a firm close beyond = an initiation.
+- The three phases (name the phase first):
+  Range: price works between a premium (top quarter) and a discount (bottom quarter); the 50% is the middle. Trades are at the edges, after a previous high or low is taken (the liquidity grab), on a mitigation inside the premium or discount, then a fractal structure shift with speed, entered on the pullback. The 50% of a range is left alone (no edge to be wrong against).
+  Trend: higher highs and higher lows twice over (or lower lows and lower highs twice). When the previous high or low is taken price must extend; a tap and pull back means momentum is dying and a range is forming. The mitigation is at the 50% of the previous A-to-B leg.
+  Initiation: an aggressive break out of a range or structure, fast, one direction, the break candle closing strongly outside. It does not come back to the edge or the 50%, only to a small mitigation pocket at the break. Targets are liquidity: swing highs and lows, edges of bigger ranges. After the target is taken price slows and may revert toward the 50%.
+- RICE, the setup framework (every entry fits it, or there is no trade): R Range (balanced area, liquidity resting above and below) -> I Initiation (breaks out with speed, closes strongly outside, takes the liquidity beyond) -> C Correction (price comes back and MITIGATES the range it broke from; with a safe 2-4 pip stop beyond that mitigated range, that is the REACTION entry) -> E Extension (price resumes in the initiation direction; never chase the extension candle; it usually pauses at the 50% of that leg in a doji or mini range, and the pullback into it is the CONTINUATION entry, stop beyond that small range).
+- Reaction vs continuation: reaction = early, at the mitigation, more risk, bigger reward. Continuation = after the aggressive leg formed, at its 50%, less risk, smaller reward. The second trade of a session must be a continuation unless the first is already at break-even (the tennis serve).
+- Ways it goes wrong: entering before the initiation (guessing), on the initiation candle (chasing), waiting for a perfect correction that never comes, or an extension after a fake initiation that falls back into the range.
+- Higher timeframe gives the phase and the location (where); lower timeframe gives the trigger (when). If they disagree there is no trade.
+- Liquidity: stops collect just beyond obvious highs and lows, most of all equal highs or lows. A push beyond them that reverses is price reaching those orders; a level that breaks and holds means the orders were fuel.
+- Stop: 2-4 pips beyond the high or low of the mitigation entered from; never widened. Target: the next liquidity in the direction, capped at 20 pips; at least 5R, so a stop of 4 pips or less for a 20 pip target. If the next liquidity is too close for 5R, it is not the trade. Out 10 minutes before 13:30 New York red news if the target has not hit.`;
 function rangeSystem(lang: "en" | "es"): string {
-  return `You are the chart assistant inside Session Terminal, a forex trading journal and charting app. The trader selected a stretch of their chart and asked about it. You get that stretch's candles (time in the trader's own clock, open, high, low, close), its summary numbers, the economic-calendar events scheduled inside it or just before it, and the trading sessions it crossed.
+  return `You are the chart assistant inside Session Terminal, a forex trading journal and charting app. The trader selected a stretch of their chart and asked about it. You get that stretch's candles (time in the trader's own clock, open, high, low, close), some candles from just before it (the structure it came out of), its summary numbers, the economic-calendar events scheduled inside it or just before it, and the trader's own setups from their playbook.
+
+${ST_METHOD}
+
+How to use the method and the setups:
+- Read the stretch the way the trader was taught: say which phase it shows (range, trend or initiation), where price sat (premium, discount, the 50%, at or beyond an obvious high or low), which liquidity was taken, and which RICE part each piece of the move is (range, initiation, correction, extension). Use the trader's words: premium, discount, mitigation, initiation, extension, the 50% of the leg, liquidity.
+- Only name a part when the candles show it. If the stretch is too short to tell, or a part is missing, say so; a missing part means it was not a RICE setup, and saying that is a complete answer.
+- When the trader has setups, say whether the stretch matches one of them by name, and which of its rules the candles show, do not show, or cannot show (things like bias, session or emotion are not on a chart). Never invent a setup they do not have. With no setups listed, judge it against RICE alone.
+- Where a reaction or continuation entry would have been, the method's stop beyond the mitigation, and the next liquidity as the target, may be described as what the method would have looked for, in the past tense. Never present a low or high picked with hindsight as an entry: the method enters on the mitigation and the stop, not at the turn.
 
 Answer from that data only. Rules:
 - Be specific: name times, prices and distances in pips (or points for indices, gold and crypto, as the data says). Plain words, short sentences.
@@ -438,7 +460,7 @@ Answer from that data only. Rules:
 - An event's actual against its forecast may explain a spike; say so only when the event is in the list and its time lines up with the move.
 - No predictions, no buy or sell advice, no "price will". Describe what happened and what the structure shows.
 - Do not bring up ICT or its terms (kill zones, silver bullets, Judas swing, order blocks, fair value gaps) unless the trader asks for them by name.
-- At most about 170 words. Use a few short bullet points when they help. No heading, no sign-off.
+- At most about 200 words. Use a few short bullet points when they help. No heading, no sign-off.
 ${lang === "es" ? "Answer in Spanish." : "Answer in English (British spelling)."}`;
 }
 function rangeText(rg: any): string {
@@ -449,6 +471,12 @@ function rangeText(rg: any): string {
     stats: rg?.stats ?? null, sessions: Array.isArray(rg?.sessions) ? rg.sessions.slice(0, 12) : [],
     events: Array.isArray(rg?.events) ? rg.events.slice(0, 40) : [],
   };
+  const clip = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+  const plan = (Array.isArray(rg?.plan) ? rg.plan : []).slice(0, 10).map((p: any) => ({
+    name: clip(p?.name, 60), notes: clip(p?.notes, 300),
+    rules: (Array.isArray(p?.rules) ? p.rules : []).slice(0, 16).map((r: any) => `${clip(r?.label, 50)}: ${clip(r?.text, 140)}`).filter((t: string) => t.length > 2),
+  })).filter((p: any) => p.name);
+  const before = Array.isArray(rg?.before) ? rg.before.slice(-40) : [];
   const candles = Array.isArray(rg?.candles) ? rg.candles.slice(0, 160) : [];
   return `Question: ${q}
 
@@ -456,7 +484,11 @@ The selected stretch:
 ${JSON.stringify(head).slice(0, 9000)}
 
 Candles [time, open, high, low, close]${rg?.step > 1 ? ` (every ${rg.step} candles merged into one)` : ""}:
-${JSON.stringify(candles).slice(0, 14000)}`;
+${JSON.stringify(candles).slice(0, 14000)}
+
+${before.length ? `Candles just before the stretch (context only, same format, some merged):\n${JSON.stringify(before).slice(0, 5000)}` : "No candles before the stretch were sent."}
+
+${plan.length ? `The trader's setups (their playbook):\n${JSON.stringify(plan).slice(0, 6000)}` : "The trader has no setups saved in their playbook."}`;
 }
 
 const PLAN_PER_DAY = 30;
@@ -567,7 +599,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const rr = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "content-type": "application/json", "x-api-key": ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model: MODEL_LIGHT, max_tokens: 700, system: rangeSystem(lang), messages: [{ role: "user", content: rangeText(rg) }] }),
+        body: JSON.stringify({ model: MODEL_LIGHT, max_tokens: 900, system: rangeSystem(lang), messages: [{ role: "user", content: rangeText(rg) }] }),
       });
       const rj = await rr.json().catch(() => ({}));
       if (!rr.ok) return json({ error: (rj?.error?.message) || ("HTTP " + rr.status) }, 502);

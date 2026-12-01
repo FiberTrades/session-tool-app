@@ -35,12 +35,12 @@
     if (xb == null || xb > r.width - 80) xb = r.width - 90;
     mev('mousedown', xa, r.height / 2, 1); for (var s2 = 1; s2 <= 8; s2++) { mev('mousemove', xa + (xb - xa) * s2 / 8, r.height / 2, 1); await W(16); } mev('mouseup', xb, r.height / 2, 0); await W(200);
     var band = document.querySelector('#strp-chart .pl-arb'), pop = document.querySelector('#strp-chart .pl-arp');
-    ok('a drag shades the stretch and the card opens', !!band && band.style.display !== 'none' && !!pop && pop.querySelectorAll('[data-arq]').length === 3);
+    ok('a drag shades the stretch and the card opens', !!band && band.style.display !== 'none' && !!pop && pop.querySelectorAll('[data-arq]').length === 4);
     var qb = pop.querySelector('[data-arq="tech"]'), qr = qb.getBoundingClientRect(); ['pointerdown', 'mousedown'].forEach(function (t) { qb.dispatchEvent(new MouseEvent(t, { clientX: qr.left + 4, clientY: qr.top + 4, bubbles: true, cancelable: true, button: 0, buttons: 1 })); });
     ok('a real press on a question keeps the card', document.querySelector('#strp-chart .pl-arp') === pop);
     qb.click(); for (var w2 = 0; w2 < 40 && !pop.querySelector('.pl-arr'); w2++) await W(100);
     var lastT = S.bars[Math.min(S.cursor, S.bars.length - 1)].time, lastSent = sent && sent.candles.length ? sent.candles[sent.candles.length - 1][0] : null;
-    ok('asked: EURUSD, pips, and only candles already played (none past the replay)', sent && sent.symbol === 'EURUSD' && sent.unit === 'pips' && sent.stats.candles <= 41 && sent.stats.candles > 5, sent && { n: sent.stats.candles, sym: sent.symbol, last: lastSent });
+    ok('asked: EURUSD, pips, and only candles already played (none past the replay)', sent && sent.symbol === 'EURUSD' && sent.unit === 'pips' && sent.stats.candles <= 41 && sent.stats.candles > 5 && Array.isArray(sent.before) && sent.before.length > 3 && Array.isArray(sent.plan), sent && { n: sent.stats.candles, sym: sent.symbol, last: lastSent });
     ok('the answer shows in the card', !!pop.querySelector('.pl-arr b') && pop.querySelectorAll('.pl-arr li').length === 2);
     cur.click(); await W(100);
     ok('the cross puts it away', !document.querySelector('#strp-chart .pl-arb') && !document.querySelector('#strp-chart .pl-arp') && !air.classList.contains('on'));
