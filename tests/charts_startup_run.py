@@ -79,6 +79,16 @@ try:
     ok('a fresh start with the switch on: the app lands back on Session Bias (24 Oct 2026: "i need to be landing on session bias")', s2.get('tab') == 'bias', st)
     ok('...and chart 3 opens in its window, its chart in it', s2.get('open') and s2.get('inWin'), st)
     ok('...at the same place and size (333,222 1001x640)', s2.get('x') == 333 and s2.get('y') == 222 and s2.get('ow') == 1001 and s2.get('oh') == 640, st)
+    # (2b) a second app window starting while this one is open (1 Dec 2026: "the app and charts opening by themselves twice"): no second set
+    n1 = len([t for t in lst() if 'chart.html' in t.get('url', '')])
+    tid = urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:%d/json/new?%s' % (dp, base + '?x=%d' % random.randint(1, 10**9)), method='PUT'), timeout=5).read()
+    t2 = json.loads(tid); c2 = bt.CDP(t2['webSocketDebuggerUrl']); c2.call('Runtime.enable')
+    time.sleep(2); c2.call('Runtime.evaluate', expression='window.__stLcForce = true', returnByValue=True)
+    sk = ev(c2, r"""(async function(){ var W = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }; for (var i = 0; i < 200 && !window.__stWsrSkipped; i++) await W(100); await W(4000); return window.__stWsrSkipped || 0; })()""")
+    n2 = len([t for t in lst() if 'chart.html' in t.get('url', '')])
+    ok('a second app window at start-up: leaves the chart windows to the first (no second set)', sk == 1 and n2 == n1, [sk, n1, n2])
+    try: urllib.request.urlopen('http://127.0.0.1:%d/json/close/%s' % (dp, t2['id']), timeout=5)
+    except Exception: pass
     # (3) the layout menu's section
     menu = ev(cdp, r"""(async function(){ var W = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }; document.querySelector('.tab[data-page="livecharts"]').click(); await W(900); document.getElementById('stpr-laybtn').click(); await W(200);
       var m = document.getElementById('stpr-menu'), cb = m.querySelector('input[data-wsr]'); return JSON.stringify({ text: m.textContent.replace(/\s+/g, ' ').slice(-260), checked: cb && cb.checked }); })()""")
