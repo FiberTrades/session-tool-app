@@ -216,7 +216,7 @@
     // ---- the frame ----
     check('on a computer, Live is the platform', win.classList.contains('plat') && P._plat().on, win.className);
     check('the top bar: the logo, the symbol, Compare, the timeframes, Session Indicator once, the tools row (no Indicators button), full screen - no account, Balance or Equity (26 Oct 2026: they are in the panel below)',
-      !!$('.plat-top .pl-mark svg') && $('.plat-top #stpr-sym') && $('.plat-top #stpr-cmpbtn') && $('.plat-top .pl-tfs button') && document.querySelectorAll('.plat-top .pl-si').length === 1 && $('.plat-top #stpr-tb2') && $('.plat-top #stpr-max') && !$('.plat-top .pl-acct') && !/Balance|Equity/.test($('.plat-top').textContent) && !/Indicators/.test($('.plat-top').textContent),
+      $('.plat-top #stpr-sym') && $('.plat-top #stpr-cmpbtn') && $('.plat-top .pl-tfs button') && document.querySelectorAll('.plat-top .pl-si').length === 1 && $('.plat-top #stpr-tb2') && $('.plat-top #stpr-max') && !$('.plat-top .pl-acct') && !/Balance|Equity/.test($('.plat-top').textContent) && !/Indicators/.test($('.plat-top').textContent),
       $('.plat-top').textContent.replace(/\s+/g, ' ').slice(0, 200));
     check('the drawing tools down the left, with hide / lock / object tree / delete and the cursor', $('.plat-left #stpr-tools') && $('.plat-left #stpr-hideall') && $('.plat-left #stpr-del') && $('.plat-left #stpr-treebtn') && $('.plat-left [data-plcur]') && getComputedStyle($('#stpr-tools')).flexDirection === 'column');
     // the rail's icons like the top bar's (Nestor, 30 Oct and 2 Nov 2026): as bright, and the same highlight under the mouse
@@ -532,8 +532,8 @@
     document.body.click(); $('#stpr-cw').click(); await W(150);
     $('[data-pltheme]').click(); await W(600);
     check('the sun: TradingView\'s light theme, the chart and the frame', P._cfg().look.bg === '#ffffff' && win.classList.contains('pl-lt') && getComputedStyle($('.plat-top')).backgroundColor === 'rgb(255, 255, 255)', [P._cfg().look.bg, win.className]);
-    var mk0 = getComputedStyle($('.plat-top .pl-mark'));
-    check('...the logo on its small tile, the light grey of a picked timeframe (Nestor, 27 Oct 2026: the dark one was "too dark")', mk0.backgroundColor === 'rgb(224, 227, 235)' && mk0.backgroundColor === getComputedStyle($('.plat-top .pl-tfs button.on') || $('.plat-top .pl-tfs button')).backgroundColor && Math.round(parseFloat(mk0.width)) === 32 && parseFloat(mk0.borderRadius) === 6, [mk0.backgroundColor, mk0.width, mk0.borderRadius]);
+    var lgo = $('.stpr-pane #tv-attr-logo');
+    check('...our logo on the chart where the TradingView logo was (1 Dec 2026), none in the top bar', getComputedStyle($('.plat-top .pl-mark')).display === 'none' && lgo && /svg\+xml/.test(getComputedStyle(lgo).webkitMaskImage || getComputedStyle(lgo).maskImage) && getComputedStyle(lgo).pointerEvents === 'none', lgo && getComputedStyle(lgo).backgroundImage.slice(0, 40));
     var ta2 = tabs.querySelector('.tab.active'), tabsLt = { h: tabs.offsetHeight, th: ta2.offsetHeight, fs: getComputedStyle(ta2).fontSize, tb: getComputedStyle(ta2).backgroundColor, bg: getComputedStyle(tabs).backgroundColor, tk: $('.ticker-bar') ? getComputedStyle($('.ticker-bar')).backgroundColor : '' };
     check('...only the chart and the platform: the app\'s tab row and the market ticker stay dark, as they are', JSON.stringify(tabsLt) === JSON.stringify(tabsNow) && !/\|lt/.test(($('#ticker-widget-host') || {})._tickerSig || ''), [tabsNow, tabsLt]);
     $('[data-pltheme]').click(); await W(600);
