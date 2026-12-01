@@ -54,6 +54,13 @@
     lf.querySelector('#stpr-magnet').click(); await W(500);
     check('the magnet down its left: on here and there', document.getElementById('stpr-magnet').getAttribute('aria-pressed') !== m0 && mg(cd) === document.getElementById('stpr-magnet').getAttribute('aria-pressed'), [m0, document.getElementById('stpr-magnet').getAttribute('aria-pressed'), mg(cd)]);
     lf.querySelector('#stpr-magnet').click(); await W(400);
+    // the Eraser and AI range down its left (1 Dec 2026: "i cant click these on external charts that are not the main execution one")
+    lf.querySelector('[data-plera]').click(); await W(400);
+    check('the Eraser down its left: on here and there', document.querySelector('.plat-left [data-plera]').classList.contains('on') && lf.querySelector('[data-plera]').classList.contains('on'));
+    lf.querySelector('[data-plair]').click(); await W(400);
+    check('AI range down its left: on, the Eraser off', document.querySelector('.plat-left [data-plair]').classList.contains('on') && lf.querySelector('[data-plair]').classList.contains('on') && !lf.querySelector('[data-plera]').classList.contains('on'));
+    lf.querySelector('[data-plcur]').click(); await W(400);
+    check('...the cross there puts it away', !document.querySelector('.plat-left [data-plair]').classList.contains('on') && !lf.querySelector('[data-plair]').classList.contains('on'));
     var si0 = !!((P._cfg().showPer || {})[1] || {}).mini, sm0 = !!((P._cfg().showPer || {})[0] || {}).mini;
     q('.pl-satsi [data-plsi]').click(); await W(600);
     var si1 = !!((P._cfg().showPer || {})[1] || {}).mini;
