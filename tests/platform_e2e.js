@@ -533,7 +533,7 @@
     $('[data-pltheme]').click(); await W(600);
     check('the sun: TradingView\'s light theme, the chart and the frame', P._cfg().look.bg === '#ffffff' && win.classList.contains('pl-lt') && getComputedStyle($('.plat-top')).backgroundColor === 'rgb(255, 255, 255)', [P._cfg().look.bg, win.className]);
     var lgo = $('.stpr-pane #tv-attr-logo');
-    check('...our logo on the chart where the TradingView logo was (1 Dec 2026), none in the top bar', getComputedStyle($('.plat-top .pl-mark')).display === 'none' && lgo && /svg\+xml/.test(getComputedStyle(lgo).webkitMaskImage || getComputedStyle(lgo).maskImage) && getComputedStyle(lgo).pointerEvents === 'none', lgo && getComputedStyle(lgo).backgroundImage.slice(0, 40));
+    check('...our logo on the chart where the TradingView logo was (1 Dec 2026), none in the top bar', getComputedStyle($('.plat-top .pl-mark')).display === 'none' && lgo && /svg\+xml/.test(getComputedStyle(lgo).backgroundImage) && getComputedStyle(lgo).pointerEvents === 'none', lgo && getComputedStyle(lgo).backgroundImage.slice(0, 40));
     var ta2 = tabs.querySelector('.tab.active'), tabsLt = { h: tabs.offsetHeight, th: ta2.offsetHeight, fs: getComputedStyle(ta2).fontSize, tb: getComputedStyle(ta2).backgroundColor, bg: getComputedStyle(tabs).backgroundColor, tk: $('.ticker-bar') ? getComputedStyle($('.ticker-bar')).backgroundColor : '' };
     check('...only the chart and the platform: the app\'s tab row and the market ticker stay dark, as they are', JSON.stringify(tabsLt) === JSON.stringify(tabsNow) && !/\|lt/.test(($('#ticker-widget-host') || {})._tickerSig || ''), [tabsNow, tabsLt]);
     $('[data-pltheme]').click(); await W(600);
