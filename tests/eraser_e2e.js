@@ -38,6 +38,12 @@
     var lk = mk(15, 5); lk.lock = true; DW.list.push(lk); P._render(); await W(100); var ml = mid(lk);
     mev('mousedown', ml.x, ml.y); mev('mouseup', ml.x, ml.y); await W(100);
     ok('a locked drawing stays', DW.list.indexOf(lk) >= 0, DW.list.length);
+    var rc = function () { var x = r.width / 2, y = r.height / 2, el = document.elementFromPoint(r.left + x, r.top + y) || ch, o = { clientX: r.left + x, clientY: r.top + y, bubbles: true, cancelable: true, button: 2, buttons: 2 }; el.dispatchEvent(new MouseEvent('mousedown', o)); el.dispatchEvent(new MouseEvent('mouseup', o)); var cm = new MouseEvent('contextmenu', o); el.dispatchEvent(cm); return cm.defaultPrevented; };
+    var rcp = rc(); await W(100);
+    ok('a right-click puts the Eraser away (back to the cross), with no menu', !eb.classList.contains('on') && document.querySelector('[data-plcur]').classList.contains('on') && !document.querySelector('.stpr-ctx:not([hidden])'), rcp);
+    var ab2 = document.querySelector('[data-plair]'); ab2.click(); await W(100); rc(); await W(100);
+    ok('...and the AI range too', !ab2.classList.contains('on') && document.querySelector('[data-plcur]').classList.contains('on'));
+    eb.click(); await W(100);
     document.querySelector('[data-plcur]').click(); await W(100);
     ok('the cross puts the Eraser away', !eb.classList.contains('on') && document.querySelector('[data-plcur]').classList.contains('on'));
     var n0 = DW.list.length, d0 = DW.list[0], md = mid(d0); mev('mousedown', md.x, md.y); mev('mouseup', md.x, md.y); await W(100);
