@@ -27,7 +27,13 @@
     ok('...and draws nothing on the chart', P._dr().list.length === n0, P._dr().list.length);
     var pop = document.querySelector('.pl-arp');
     ok('the card: three questions and a box for your own', pop && pop.querySelectorAll('[data-arq]').length === 3 && !!pop.querySelector('.pl-arf input'), pop && pop.textContent.slice(0, 90));
-    pop.querySelector('[data-arq="explain"]').click(); for (var w2 = 0; w2 < 40 && !pop.querySelector('.pl-arr'); w2++) await W(100);
+    var qb = pop.querySelector('[data-arq="explain"]'), qr = qb.getBoundingClientRect();
+    ['pointerdown', 'mousedown'].forEach(function (t) { qb.dispatchEvent(new MouseEvent(t, { clientX: qr.left + 5, clientY: qr.top + 5, bubbles: true, cancelable: true, button: 0, buttons: 1 })); });
+    ['pointerup', 'mouseup'].forEach(function (t) { qb.dispatchEvent(new MouseEvent(t, { clientX: qr.left + 5, clientY: qr.top + 5, bubbles: true, cancelable: true, button: 0, buttons: 0 })); });
+    ok('a real press on a question keeps the card and the stretch (1 Dec 2026: "it dissaperas")', document.querySelector('.pl-arp') === pop && !!document.querySelector('.pl-arb'));
+    var ip = pop.querySelector('.pl-arf input'), irr = ip.getBoundingClientRect(); ['pointerdown', 'mousedown'].forEach(function (t) { ip.dispatchEvent(new MouseEvent(t, { clientX: irr.left + 5, clientY: irr.top + 5, bubbles: true, cancelable: true, button: 0, buttons: 1 })); });
+    ok('...a press in the box keeps it too', document.querySelector('.pl-arp') === pop);
+    qb.click(); for (var w2 = 0; w2 < 40 && !pop.querySelector('.pl-arr'); w2++) await W(100);
     ok('asked: the stretch goes with the question (symbol, timeframe, candles, numbers in pips)', sent && sent.question === 'Explain this price move' && /EURUSD/.test(sent.symbol) && sent.candles.length > 2 && sent.unit === 'pips' && typeof sent.stats.change === 'number' && sent.candles.length <= 160, sent && { q: sent.question, sym: sent.symbol, tf: sent.tf, n: sent.candles.length, st: sent.stats });
     var ans = pop.querySelector('.pl-arr');
     ok('the answer shows in the card, bold and bullets kept', ans && ans.querySelector('b') && ans.querySelectorAll('li').length === 2, ans && ans.innerHTML.slice(0, 120));
