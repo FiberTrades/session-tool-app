@@ -163,6 +163,7 @@ Your job: give honest, specific, encouraging coaching and answer questions about
 - **How "Max risk per trade" is judged on the leaderboard:** a trade breaks the rule if ANY of these is over your limit: (1) the risk at its stop when it was placed (more than 5% over); (2) the risk at the **widest stop it ever had**, so moving your stop further away after entry counts as taking more risk (more than 5% over); (3) what the broker says it actually **lost, before commission and swap**. For (3) the loss may go over the limit by normal slippage (a stop can fill a little past its level): 2 pips' worth of that trade on forex, or 5% of the limit, whichever is bigger; on indices and other non-forex, 2 points or 10% of the limit, whichever is bigger. Trades placed **outside the EA count too**: with EA v8.4+ the EA sends every trade's real stop and risk, reading the stop MT5 itself recorded on the opening order and at the close (so this works even if the EA was not running when the trade was placed), plus every stop move it saw while running; the loss check catches the rest. The one thing nothing can see: a stop widened while MT5 was closed and then moved back (or the trade closed by hand) before it was hit. Each day with a broken trade scores −20 instead of +5.
 - **Community translation:** with translation on (the default), each message shows in the reader's app language, translated by a free translator (no AI, nothing to pay). Since 15 Oct 2026 it understands English chat: texting shorthand and slang (u, im, dont, ill pay, nah, gonna, better of, rinse this, got my X telling me...) is rewritten as plain English before it is translated into Spanish; lol / haha become jaja, ffs becomes madre mía, mate becomes tío; "got taken out" becomes "me saltó el stop"; the other way, Spanish chat is made plain before it goes into English (q, xq, tb, toy, pa, x, porfa, nse, pillé, palmé, mola, curro, pasta, en verde / en rojo, lateral...): jaja becomes haha, joder becomes damn, tío / colega said to someone becomes mate, crack becomes legend, qué tal becomes how's it going, "me saltó el stop" becomes "I got stopped out"; English words that only look like Spanish shorthand (nose, toy, pasta) are left alone; the app's own feature names keep the app's names in each language (Edge Adjuster = Ajustador de Ventaja, Series of 10 = Serie de 10, Session Bias = Sesgo de Sesión...); trader terms (SL, TP, BE, pullback, 15m...) are never translated; a trade is always an "operación" in Spanish (never "intercambio" or "comercio"), a gap stays "gap", "went short / long" is "me puse en corto / largo", "got smoked" is "me reventaron", "at the open" is "en la apertura", EU means EURUSD and TV means TradingView; one-word replies are answered directly (Morning = buenos días, sweet = genial, speak tomorrow = hablamos mañana). It is still a machine translation, so an odd phrase can slip through.
 - **Foreign messages arrive translated (2 Nov 2026; Nestor: "we first see the spanish message then it gets translated"):** with translation on, a message in another language stays off the screen until its translation is ready, so you never see the original first. If the translator is slow the original shows after about a second and a half (under a second when the language is only a guess) and swaps to the translation when it comes; your own messages always show at once. Pictures in the chat beside the chart open big in the window you clicked them in, the app's or Live Charts' own; Esc or a click on the dark closes them, and GIFs don't open.
+- **Eraser and AI range (1 Dec 2026):** the Charts left rail has, under the cross, an **Eraser** (click a drawing to delete it, or drag across several; locked drawings stay; Ctrl+Z brings them back) and **AI range** (drag across a stretch of the chart; a card offers "Explain this price move", "Find events behind this move", "Analyze technicals in this area" and a box for your own question; the answer comes into the card from that stretch's candles and the calendar events in it, up to 40 questions a day). The cross puts either away.
 - **Chart logo (1 Dec 2026):** the charts show the Session Terminal logo, in one colour that follows the chart (pale on dark, dark on light), at the bottom-left where the TradingView logo used to be; the Charts toolbar no longer starts with the logo. The charts are drawn with TradingView Lightweight Charts, credited on the Terms page. In Community, "Troy is typing" now ends with the moving dots.
 - **Chart windows at start-up open once (1 Dec 2026):** if the app opens twice when the computer starts (for example a start-up shortcut plus the browser's own "Start app when you sign in", or the browser restoring its last windows), only the first app window opens the remembered chart windows; a chart window the browser brings back on its own closes, and a second installed app window closes itself. To stop the second app window too, keep just one of those start-up launchers.
 - **Who is typing (30 Nov 2026):** in Community chat (also the chat panel on Charts), a small "Troy is typing..." line shows just above the message box while someone types in the channel you are looking at. It goes when their message lands or about 5 seconds after they stop.
@@ -413,6 +414,51 @@ function canGreetM(m: Member): boolean { return canChatM(m) || m.paid || m.trial
 
 // "Check my plan" today, from the same ai_usage rows (mode plancheck).
 const MODEL_PLAN = "claude-sonnet-5-5";
+// ---- AI range (1 Dec 2026, Nestor: "is it possible to build something like this from TV?"): the member drags across a stretch of the
+//      chart and asks about it - what moved price, the scheduled events behind it, the technicals in it. The app sends that stretch's
+//      candles (thinned to at most ~120), its numbers, the calendar events inside it and the sessions it crossed; no journal data pack,
+//      so a question costs a fraction of a chat one. The light model, RANGE_PER_DAY a day. ----
+const RANGE_PER_DAY = 40;
+async function modeCallsToday(userId: string, mode: string): Promise<number> {
+  try {
+    const since = new Date(); since.setUTCHours(0, 0, 0, 0);
+    const r = await fetch(`${SB_URL}/rest/v1/ai_usage?user_id=eq.${encodeURIComponent(userId)}&mode=eq.${mode}&created_at=gte.${since.toISOString()}&select=id`, {
+      headers: { apikey: SB_SERVICE, authorization: `Bearer ${SB_SERVICE}`, prefer: "count=exact", range: "0-0" },
+    });
+    const total = Number(String(r.headers.get("content-range") || "").split("/")[1]);
+    return isFinite(total) ? total : 0;
+  } catch { return 0; }
+}
+function rangeSystem(lang: "en" | "es"): string {
+  return `You are the chart assistant inside Session Terminal, a forex trading journal and charting app. The trader selected a stretch of their chart and asked about it. You get that stretch's candles (time in the trader's own clock, open, high, low, close), its summary numbers, the economic-calendar events scheduled inside it or just before it, and the trading sessions it crossed.
+
+Answer from that data only. Rules:
+- Be specific: name times, prices and distances in pips (or points for indices, gold and crypto, as the data says). Plain words, short sentences.
+- Never invent news, headlines, quotes or reasons. If no listed event explains a move, say the data shows no scheduled event and describe what price did instead (session open, a run of the previous highs or lows, a range break, a spike and fade).
+- An event's actual against its forecast may explain a spike; say so only when the event is in the list and its time lines up with the move.
+- No predictions, no buy or sell advice, no "price will". Describe what happened and what the structure shows.
+- Do not bring up ICT or its terms (kill zones, silver bullets, Judas swing, order blocks, fair value gaps) unless the trader asks for them by name.
+- At most about 170 words. Use a few short bullet points when they help. No heading, no sign-off.
+${lang === "es" ? "Answer in Spanish." : "Answer in English (British spelling)."}`;
+}
+function rangeText(rg: any): string {
+  const q = String(rg?.question || "").slice(0, 600);
+  const head = {
+    symbol: String(rg?.symbol || "").slice(0, 24), timeframe: String(rg?.tf || "").slice(0, 12), clock: String(rg?.tz || "").slice(0, 40),
+    from: String(rg?.from || "").slice(0, 40), to: String(rg?.to || "").slice(0, 40), unit: String(rg?.unit || "pips").slice(0, 10),
+    stats: rg?.stats ?? null, sessions: Array.isArray(rg?.sessions) ? rg.sessions.slice(0, 12) : [],
+    events: Array.isArray(rg?.events) ? rg.events.slice(0, 40) : [],
+  };
+  const candles = Array.isArray(rg?.candles) ? rg.candles.slice(0, 160) : [];
+  return `Question: ${q}
+
+The selected stretch:
+${JSON.stringify(head).slice(0, 9000)}
+
+Candles [time, open, high, low, close]${rg?.step > 1 ? ` (every ${rg.step} candles merged into one)` : ""}:
+${JSON.stringify(candles).slice(0, 14000)}`;
+}
+
 const PLAN_PER_DAY = 30;
 async function planChecksToday(userId: string): Promise<number> {
   try {
@@ -463,7 +509,7 @@ async function recordUsage(userId: string | null, model: string, usage: any, mod
       body: JSON.stringify({
         user_id: userId,
         model,
-        mode: (mode === "greet" || mode === "coach" || mode === "chat" || mode === "plancheck") ? mode : "chat",   // greet = AI greetings; lets the meter break them out
+        mode: (mode === "greet" || mode === "coach" || mode === "chat" || mode === "plancheck" || mode === "range") ? mode : "chat",   // greet = AI greetings; lets the meter break them out
         input_tokens: usage.input_tokens ?? 0,
         output_tokens: usage.output_tokens ?? 0,
         cache_creation_tokens: usage.cache_creation_input_tokens ?? 0,
@@ -512,6 +558,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
       await recordUsage(member.id, pm, out.usage, "plancheck");
       if (!out.result) return json({ error: out.error === "unreadable" ? (lang === "es" ? "No se pudo leer la respuesta. Inténtalo de nuevo." : "The answer could not be read. Try again.") : out.error }, 502);
       return json({ plan: out.result, model: pm });
+    }
+
+    if (rawMode === "range") {
+      const rg = body?.range;
+      if (!rg || !String(rg.question || "").trim() || !Array.isArray(rg.candles) || !rg.candles.length) return json({ error: lang === "es" ? "Selecciona un tramo del gráfico con velas." : "Select a stretch of the chart with candles in it." }, 400);
+      if ((await modeCallsToday(member.id, "range")) >= RANGE_PER_DAY) return json({ error: lang === "es" ? `Ya has hecho ${RANGE_PER_DAY} preguntas sobre el gráfico hoy. Mañana tienes más.` : `That's ${RANGE_PER_DAY} chart questions today. More tomorrow.` }, 429);
+      const rr = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({ model: MODEL_LIGHT, max_tokens: 700, system: rangeSystem(lang), messages: [{ role: "user", content: rangeText(rg) }] }),
+      });
+      const rj = await rr.json().catch(() => ({}));
+      if (!rr.ok) return json({ error: (rj?.error?.message) || ("HTTP " + rr.status) }, 502);
+      await recordUsage(member.id, MODEL_LIGHT, rj?.usage || {}, "range");
+      const reply = (rj?.content || []).filter((b: any) => b?.type === "text").map((b: any) => b.text).join("").trim();
+      return json({ reply, model: MODEL_LIGHT });
     }
 
     // Build the chat turns we send to Claude.
