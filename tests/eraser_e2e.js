@@ -48,6 +48,18 @@
     ok('the cross puts the Eraser away', !eb.classList.contains('on') && document.querySelector('[data-plcur]').classList.contains('on'));
     var n0 = DW.list.length, d0 = DW.list[0], md = mid(d0); mev('mousedown', md.x, md.y); mev('mouseup', md.x, md.y); await W(100);
     ok('...and a click on a drawing selects it again, not deletes', DW.list.length === n0, DW.list.length);
+    // ---- on the Favourites bar (1 Dec 2026: "can i be able to add eraser and ai range to favourites bar?") ----
+    if (eb.classList.contains('on')) document.querySelector('[data-plcur]').click(); await W(80);
+    P._cfg().fav = []; eb.querySelector('[data-fav="eraser"]').click(); await W(80); document.querySelector('[data-plair] [data-fav="airange"]').click(); await W(300);
+    ok('the stars on the Eraser and AI range add them to favourites', (P._cfg().fav || []).join(',') === 'eraser,airange' && eb.querySelector('.stpr-fav').classList.contains('on'), P._cfg().fav);
+    ok('...and pressing a star does not switch the tool on', !eb.classList.contains('on'));
+    var bar = null; for (var bw = 0; bw < 20 && !bar; bw++) { bar = Array.prototype.filter.call(document.querySelectorAll('[data-fvt="eraser"]'), function (b) { return b.offsetWidth > 0; })[0]; if (!bar) await W(100); }
+    ok('both show on the Favourites bar', !!bar && Array.prototype.some.call(document.querySelectorAll('[data-fvt="airange"]'), function (b) { return b.offsetWidth > 0; }));
+    bar.click(); await W(120);
+    ok('the bar Eraser switches the Eraser on, lit on the bar and in the rail', eb.classList.contains('on') && (document.querySelector('[data-fvt="eraser"].on') || {}).offsetWidth > 0, [eb.className]);
+    Array.prototype.filter.call(document.querySelectorAll('[data-fvt="airange"]'), function (b) { return b.offsetWidth > 0; })[0].click(); await W(120);
+    ok('the bar AI range swaps to AI range', !eb.classList.contains('on') && document.querySelector('[data-plair]').classList.contains('on'));
+    document.querySelector('[data-plcur]').click(); P._cfg().fav = []; await W(80);
   } catch (e) { ok('ran without an error', false, String(e && e.stack || e)); }
   return out;
 })()
