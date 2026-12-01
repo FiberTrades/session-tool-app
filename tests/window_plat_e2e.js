@@ -61,6 +61,10 @@
     check('AI range down its left: on, the Eraser off', document.querySelector('.plat-left [data-plair]').classList.contains('on') && lf.querySelector('[data-plair]').classList.contains('on') && !lf.querySelector('[data-plera]').classList.contains('on'));
     lf.querySelector('[data-plcur]').click(); await W(400);
     check('...the cross there puts it away', !document.querySelector('.plat-left [data-plair]').classList.contains('on') && !lf.querySelector('[data-plair]').classList.contains('on'));
+    // a right press on that window's chart puts it away, and its rail button is not left lit (1 Dec 2026: "it deselects it but the icons stay pink marked")
+    lf.querySelector('[data-plera]').click(); await W(400);
+    var pcw = cd.querySelector('.stpr-pc'), pr = pcw.getBoundingClientRect(); var rp = new cd.defaultView.MouseEvent('mousedown', { clientX: pr.left + pr.width / 2, clientY: pr.top + pr.height / 2, bubbles: true, cancelable: true, button: 2, buttons: 2 }); (cd.elementFromPoint(pr.left + pr.width / 2, pr.top + pr.height / 2) || pcw).dispatchEvent(rp); await W(400);
+    check('...a right-click on that chart puts the Eraser away, its button there unlit too', !document.querySelector('.plat-left [data-plera]').classList.contains('on') && !cd.querySelector('#pl-satleft [data-plera]').classList.contains('on'), [document.querySelector('.plat-left [data-plera]').className, cd.querySelector('#pl-satleft [data-plera]').className]);
     var si0 = !!((P._cfg().showPer || {})[1] || {}).mini, sm0 = !!((P._cfg().showPer || {})[0] || {}).mini;
     q('.pl-satsi [data-plsi]').click(); await W(600);
     var si1 = !!((P._cfg().showPer || {})[1] || {}).mini;
