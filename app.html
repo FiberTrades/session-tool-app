@@ -90227,7 +90227,7 @@ window.__stAZ = (function () {
      Save image / Copy image / Inspect, and Inspect opens devtools over the chart - a dead end reached
      by a stray right-click mid-analysis. Suppressed on the chart only; the rest of the page keeps its
      normal menu. Nothing here needs a right-click, so nothing is lost by taking it. */
-  document.addEventListener('contextmenu',function(e){ try{ var m=el('strp-modal-bg'); if(!m||!m.classList.contains('show')) return;
+  document.addEventListener('contextmenu',function(e){ try{ var m=el('strp-modal-bg'); if(!m||!m.classList.contains('show')) return; if(RRC&&Date.now()-RRC<1500){ RRC=0; e.preventDefault(); e.stopPropagation(); return; }
     var t=e.target,c=el('strp-chart'),pr=t&&t.closest?t.closest('.stdb-bar,.stdb-pop'):null;
     if((c&&(t===c||(c.contains&&c.contains(t))))||(pr&&pr.contains&&pr.contains(t))) e.preventDefault(); else return;
     /* Only over a drawing. Right-clicking bare chart just suppresses the browser menu, rather than
@@ -91426,12 +91426,42 @@ window.__stAZ = (function () {
   var RTG={lines:'trend',shapes:'rect',notes:'text',fore:'long'};
   try{ var rtg0=JSON.parse(localStorage.getItem('st_replay_tgrp')||'null'); if(rtg0) Object.keys(RTGRP).forEach(function(g){ if(RTGRP[g].indexOf(rtg0[g])>=0) RTG[g]=rtg0[g]; }); }catch(_){}
   function rtgSet(t){ for(var g in RTGRP) if(RTGRP[g].indexOf(t)>=0&&RTG[g]!==t){ RTG[g]=t; try{ localStorage.setItem('st_replay_tgrp',JSON.stringify(RTG)); }catch(_){} } }
+  /* ---- the Eraser and AI range in Trade Replay (Nestor, 1 Dec 2026: "Trade Replay is meant to match Replay ... yes"): the same two
+     buttons under the cross, the same card (window.__stArKit, from the Charts engine). Only candles already played go to the assistant. ---- */
+  var RER = false, RERING = false, RRC = 0, RA = { on: false, i0: null, i1: null, drag: false, band: null, pop: null };
+  function rKit(){ return window.__stArKit || null; }
+  function rEraseAt(x, y, say){ var h = hit(x, y), d = h && S.drawings[h.i]; if (!d) return; if (rlk(d)) { if (say) lockSay(1); return; }
+    S.drawings.splice(h.i, 1); S.sel = null; clearMulti(); S.hov = null; commit(); updDel(); draw(); }
+  function raX(i){ try { return S.chart.timeScale().logicalToCoordinate(i + _preN()); } catch (e) { return null; } }
+  function raPaint(){ if (!S || !S.chart || RA.i0 == null || !chartEl) return;
+    if (!RA.band || !chartEl.contains(RA.band)) { if (RA.band) RA.band.remove(); RA.band = document.createElement('div'); RA.band.className = 'pl-arb'; chartEl.appendChild(RA.band);
+      if (S.chart._raSub !== S.chart) { S.chart._raSub = S.chart; try { S.chart.timeScale().subscribeVisibleLogicalRangeChange(function(){ if (RA.band) raPaint(); }); } catch (e) {} } }
+    var a = raX(Math.min(RA.i0, RA.i1)), b = raX(Math.max(RA.i0, RA.i1)), tsh = 28, w = chartEl.clientWidth; try { tsh = S.chart.timeScale().height(); } catch (e) {} try { w -= S.chart.priceScale('right').width(); } catch (e) {}
+    if (a == null || b == null) { RA.band.style.display = 'none'; return; }
+    var l = Math.max(0, Math.min(a, b)), r = Math.min(w, Math.max(a, b)); RA.band.style.cssText = 'display:block;left:' + l + 'px;width:' + Math.max(1, r - l) + 'px;bottom:' + tsh + 'px';
+    if (RA.pop) raPlace(); }
+  function raShut(){ if (RA.pop) { RA.pop.remove(); RA.pop = null; } }
+  function raClear(){ raShut(); if (RA.band) { RA.band.remove(); RA.band = null; } RA.i0 = RA.i1 = null; RA.drag = false; }
+  function raOff(){ RA.on = false; raClear(); }
+  function raPlace(){ if (!RA.pop || !chartEl) return; var b = raX(Math.max(RA.i0, RA.i1)), a = raX(Math.min(RA.i0, RA.i1)), W = chartEl.clientWidth, pw = RA.pop.offsetWidth || 300;
+    var x = (b == null ? W - pw - 70 : b + 10); if (x + pw > W - 64) x = Math.max(8, (a == null ? 8 : a - pw - 10)); RA.pop.style.left = Math.max(8, x) + 'px'; RA.pop.style.top = '48px'; }
+  function raData(q, kind){ var K = rKit(); if (!K || !S || !S.bars) return null; var cur = S.cursor != null ? S.cursor : S.bars.length - 1, i0 = Math.max(0, Math.min(RA.i0, RA.i1)), i1 = Math.min(Math.max(RA.i0, RA.i1), cur, S.bars.length - 1);
+    if (i1 < i0) return Promise.reject(new Error(L('Those candles have not played yet.', 'Esas velas aún no se han reproducido.')));
+    var B = S.bars.slice(i0, i1 + 1), nm = String(S.symbol || ''), px = null; try { px = { pip: pipOf(B[0].close), unit: /^[A-Z]{6}$/.test(nm) || /XAU|XAG/.test(nm) ? 'pips' : 'points' }; } catch (e) {}
+    var dg = null; try { var sx = String(B[0].close), di = sx.indexOf('.'); dg = di >= 0 ? sx.length - di - 1 : 0; } catch (e) {}
+    return K.pack(B, { q: q, kind: kind, nm: nm, tf: S.tf, dg: dg, px: px }); }
+  function raPop(){ var K = rKit(); if (!K || !chartEl) return; raShut(); RA.pop = K.card(document, function(q, kind){ var box = RA.pop; K.answer(box, q, function(){ return raData(q, kind); }, function(){ return RA.pop === box; }, raPlace); }, raClear);
+    chartEl.appendChild(RA.pop); raPlace(); try { RA.pop.querySelector('input').focus({ preventScroll: true }); } catch (e) {} }
+  function rModesOff(){ RER = false; RERING = false; raOff(); }
+  function rFavToggle(id){ var K = rKit(); if (K) K.favToggle(id); rToolsPaint(); }
+  function rUseX(id){ var on0 = id === 'eraser' ? !RER : !RA.on; if (S && S.activeTool && S.activeTool !== 'none') setTool(S.activeTool); rModesOff(); if (id === 'eraser') RER = on0; else RA.on = on0; rToolsPaint(); draw(); }
   function rToolsPaint(){ var box=el('strp-tools'); if(!box||typeof TOOLN==='undefined'||!TOOLN) return; var at=S&&S.activeTool;
     Array.prototype.forEach.call(box.querySelectorAll('[data-tool]'),function(b){ var n=TOOLN[b.getAttribute('data-tool')], sp=b.querySelector('span'); if(!n) return; var nm=L(n[0],n[1]); if(b.title!==nm) b.title=nm; if(sp&&sp.textContent!==nm) sp.textContent=nm; });
     Array.prototype.forEach.call(box.querySelectorAll('[data-gtool]'),function(m){ var g=m.getAttribute('data-gtool'), t=RTG[g], src=box.querySelector('.stpr-tfl [data-tool="'+t+'"] svg'), n=TOOLN[t], nm=n?L(n[0],n[1])+(RTKEY[t]?' ('+RTKEY[t]+')':''):'', on=RTGRP[g].indexOf(at)>=0;
       if(m._t!==t&&src){ m.innerHTML=src.outerHTML; m._t=t; } if(m.title!==nm){ m.title=nm; m.setAttribute('aria-label',nm); } m.classList.toggle('on',on); });
     Array.prototype.forEach.call(box.querySelectorAll('[data-tgrp]'),function(c){ var n=RTGN[c.getAttribute('data-tgrp')], nm=n?L(n[0],n[1]):''; if(c.title!==nm){ c.title=nm; c.setAttribute('aria-label',nm); } });
-    if(PLR.cur){ PLR.cur.classList.toggle('on',!at||at==='none'); var cn=L('Cross: no drawing tool','Cruz: sin herramienta de dibujo'); if(PLR.cur.title!==cn){ PLR.cur.title=cn; PLR.cur.setAttribute('aria-label',cn); } } plrFavPaint(); }
+    [['era',RER,'eraser',L('Eraser: click a drawing to delete it, or drag across several','Borrador: haz clic en un dibujo para borrarlo, o arrastra sobre varios')],['air',RA.on,'airange',L('AI range: drag across the chart, then ask about that stretch','Rango IA: arrastra sobre el gráfico y pregunta por ese tramo')]].forEach(function(x){ var b=PLR[x[0]]; if(!b) return; b.classList.toggle('on',!!x[1]); if(b.title!==x[3]){ b.title=x[3]; b.setAttribute('aria-label',x[3]); } var f=b.querySelector('.stpr-fav'), K=rKit(); if(f&&K){ var fo=K.fav().indexOf(x[2])>=0, ft=fo?L('Remove from favourites','Quitar de favoritos'):L('Add to favourites','Añadir a favoritos'); f.classList.toggle('on',fo); if(f.title!==ft){ f.title=ft; f.setAttribute('aria-label',ft); } } });
+    if(PLR.cur){ PLR.cur.classList.toggle('on',(!at||at==='none')&&!RER&&!RA.on); var cn=L('Cross: no drawing tool','Cruz: sin herramienta de dibujo'); if(PLR.cur.title!==cn){ PLR.cur.title=cn; PLR.cur.setAttribute('aria-label',cn); } } plrFavPaint(); }
   function flyShutR(){ var any=false; Array.prototype.forEach.call(document.querySelectorAll('#strp-tools .stpr-tg.open'),function(s){ s.classList.remove('open'); var c=s.querySelector('[data-tgrp]'); if(c) c.setAttribute('aria-expanded','false'); any=true; }); return any; }
   function flyOpenR(g){ var s=document.querySelector('#strp-tools .stpr-tg[data-grp="'+g+'"]'); if(!s) return; var was=s.classList.contains('open'); flyShutR(); if(was) return;
     s.classList.add('open'); var c=s.querySelector('[data-tgrp]'); if(c) c.setAttribute('aria-expanded','true');
@@ -91567,7 +91597,7 @@ window.__stAZ = (function () {
     flash(on?L('Every drawing locked: none can be moved or deleted until you unlock them here.','Todos los dibujos bloqueados: ninguno se puede mover ni borrar hasta desbloquearlos aquí.'):L('Drawings unlocked (any you locked one by one stay locked).','Dibujos desbloqueados (los que bloqueaste uno a uno siguen bloqueados).')); }
   function rUnhide(){ if(RALL.hide) rHideAll(false); }
   function esc2(x){ return String(x==null?'':x).replace(/[&<>"]/g,function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
-  function setTool(t){ hideCtx(); S.noProps=false; S.emoArm=false; S.activeTool=(S.activeTool===t?'none':t); if(S.activeTool!=='none') rUnhide(); if(S.activeTool!=='none'&&(S.sel!=null||(S.selMulti&&S.selMulti.length))){ S.sel=null; clearMulti(); updDel(); } S.pending=null; S.snapPt=null; Array.prototype.forEach.call(document.querySelectorAll('#strp-tools button'),function(x){ x.classList.toggle('on',x.dataset.tool===S.activeTool); }); if(S.activeTool!=='none') rtgSet(S.activeTool); S.pdn=null; rToolsPaint(); chartEl.style.cursor=S.activeTool==='none'?'default':'crosshair'; renderProps(); draw(); }
+  function setTool(t){ hideCtx(); if(t&&t!=='none'&&S&&S.activeTool!==t){ RER=false; raOff(); } S.noProps=false; S.emoArm=false; S.activeTool=(S.activeTool===t?'none':t); if(S.activeTool!=='none') rUnhide(); if(S.activeTool!=='none'&&(S.sel!=null||(S.selMulti&&S.selMulti.length))){ S.sel=null; clearMulti(); updDel(); } S.pending=null; S.snapPt=null; Array.prototype.forEach.call(document.querySelectorAll('#strp-tools button'),function(x){ x.classList.toggle('on',x.dataset.tool===S.activeTool); }); if(S.activeTool!=='none') rtgSet(S.activeTool); S.pdn=null; rToolsPaint(); chartEl.style.cursor=S.activeTool==='none'?'default':'crosshair'; renderProps(); draw(); }
   function d2seg(px,py,x1,y1,x2,y2){ var dx=x2-x1,dy=y2-y1; if(dx===0&&dy===0)return Math.hypot(px-x1,py-y1); var t=((px-x1)*dx+(py-y1)*dy)/(dx*dx+dy*dy); t=Math.max(0,Math.min(1,t)); return Math.hypot(px-(x1+t*dx),py-(y1+t*dy)); }
   /* Pixel bounds of a drawing, for rubber-band selection. An hline has no horizontal extent, so it
      is treated as spanning the plot: dragging a band across it at its level should catch it. */
@@ -91790,22 +91820,23 @@ window.__stAZ = (function () {
   function plrFavOn(){ try{ var v=localStorage.getItem('st_replay_fav'); if(v==='1'||v==='0') return v==='1'; }catch(_){} try{ var c=window.__stPractice._cfg(), o=c.favOnP; return !!c.favOn||!!(o&&typeof o==='object'&&Object.keys(o).some(function(k){ return o[k]; })); }catch(_){ return false; } }   /* until it is set here: as Replay has it */
   function plrFavPaint(){ var e=PLR.fb, f=PLR.fav; if(!e||!f||!PLR.on) return; var on=plrFavOn(), tt=on?L('Hide favourite drawing tools toolbar','Ocultar la barra de herramientas favoritas'):L('Show favourite drawing tools toolbar','Mostrar la barra de herramientas favoritas');
     if(f.classList.contains('on')!==on) f.classList.toggle('on',on); f.setAttribute('aria-pressed',on?'true':'false'); if(f.title!==tt){ f.title=tt; f.setAttribute('aria-label',tt); }
-    if(e.classList.contains('show')!==on) e.classList.toggle('show',on); if(!on) return; var P=window.__stPractice, box=el('strp-tools'), ids=[]; try{ ids=P._favIds().filter(function(id){ return box.querySelector('[data-tool="'+id+'"]'); }); }catch(_){}
-    var sig=ids.join(',')+'|'+document.documentElement.lang; if(e._sig!==sig){ e._sig=sig; try{ e.innerHTML=P._favHtml(ids); }catch(_){} } var at=S&&S.activeTool; Array.prototype.forEach.call(e.querySelectorAll('[data-fvt]'),function(b){ var o=b.getAttribute('data-fvt')===at; if(b.classList.contains('on')!==o) b.classList.toggle('on',o); });
+    if(e.classList.contains('show')!==on) e.classList.toggle('show',on); if(!on) return; var P=window.__stPractice, box=el('strp-tools'), ids=[]; try{ ids=P._favIds().filter(function(id){ return id==='eraser'||id==='airange'||box.querySelector('[data-tool="'+id+'"]'); }); }catch(_){}
+    var sig=ids.join(',')+'|'+document.documentElement.lang; if(e._sig!==sig){ e._sig=sig; try{ e.innerHTML=P._favHtml(ids); }catch(_){} } var at=S&&S.activeTool; Array.prototype.forEach.call(e.querySelectorAll('[data-fvt]'),function(b){ var fid=b.getAttribute('data-fvt'), o=fid==='eraser'?RER:(fid==='airange'?RA.on:fid===at); if(b.classList.contains('on')!==o) b.classList.toggle('on',o); });
     if(e.classList.contains('drag')) return; var cw=el('strp-cw'), W0=cw.clientWidth, H0=cw.clientHeight, bw=e.offsetWidth, bh=e.offsetHeight, pos=null; if(!W0||!bw) return; try{ pos=JSON.parse(localStorage.getItem('st_replay_favpos')||'null'); }catch(_){} var l=pos?pos.l:(W0-60-bw)/2, t=pos?pos.t:40; e.style.left=Math.round(Math.max(0,Math.min(W0-bw,l)))+'px'; e.style.top=Math.round(Math.max(0,Math.min(H0-bh,t)))+'px'; }
   function plrOn(){ var mb=el('strp-modal-bg'), card=mb.querySelector('.strp-card'), tb=el('strp-tb'), ct=el('strp-ct'); if(!card||!tb||!ct) return; PLR.moved=[];
     var mv=function(x,to,first){ var e=typeof x==='string'?el(x):x; if(!e||!e.parentNode) return; PLR.moved.push({ e:e, p:e.parentNode, n:e.nextSibling }); if(first) to.insertBefore(e,to.firstChild); else to.appendChild(e); };
     var mk=function(tag,cls){ var e=document.createElement(tag); e.className=cls; return e; };
     if(!PLR.left){ PLR.left=mk('div','strp-plleft'); PLR.mark=mk('span','strp-plmark'); var P=window.__stPractice; PLR.mark.innerHTML=(P&&P._plMark)||''; PLR.mark.setAttribute('aria-hidden','true');
       PLR.th=mk('button','strp-ico strp-plth'); PLR.th.type='button'; PLR.th.onclick=function(){ var P2=window.__stPractice; try{ if(P2&&P2._plTheme) P2._plTheme(); }catch(_){} try{ lookApply(true); }catch(_){} plrPaint(); };
-      PLR.cur=mk('button','strp-ico strp-plcur'); PLR.cur.type='button'; PLR.cur.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>'; PLR.cur.onclick=function(){ if(S&&S.activeTool&&S.activeTool!=='none') setTool(S.activeTool); };
+      PLR.cur=mk('button','strp-ico strp-plcur'); PLR.cur.type='button'; PLR.cur.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>'; PLR.cur.onclick=function(){ rModesOff(); if(S&&S.activeTool&&S.activeTool!=='none') setTool(S.activeTool); rToolsPaint(); draw(); };
+      var K0=rKit(); ['era','air'].forEach(function(k){ var id=k==='era'?'eraser':'airange', b=mk('button','strp-ico strp-pl'+k); b.type='button'; b.setAttribute('data-r'+k,'1'); b.innerHTML=(K0?(k==='era'?K0.era():K0.air()):'')+'<i class="stpr-fav" data-fav="'+id+'" role="button">'+(K0?K0.star():'')+'</i>'; b.onclick=function(ev){ if(ev.target.closest&&ev.target.closest('[data-fav]')){ ev.stopPropagation(); rFavToggle(id); return; } rUseX(id); }; PLR[k]=b; });
       PLR.lg=mk('div','strp-plg');
       PLR.rec=mk('button','strp-ico pl-rec'); PLR.rec.id='strp-rec'; PLR.rec.type='button'; PLR.rec.onclick=function(ev){ ev.preventDefault(); ev.stopPropagation(); if(window.__stRec) window.__stRec.open(PLR.rec); };
       PLR.sp=mk('span','strp-plsp'); PLR.lsep=mk('span','strp-pllsep'); PLR.seps=[mk('span','strp-plsep strp-pls1'),mk('span','strp-plsep strp-pls2'),mk('span','strp-plsep strp-pls3'),mk('span','strp-plsep strp-pls4')]; }
     [PLR.mark,PLR.sp,PLR.th].concat(PLR.seps).concat([PLR.rec]).forEach(function(x){ tb.appendChild(x); }); tb.appendChild(PLR.left);
     mv('strp-sym',tb); mv('strp-side',tb); mv(card.querySelector('.strp-head .strp-res'),tb); mv('strp-fs',tb); mv('strp-close',tb);
     mv('strp-restart',tb); mv('strp-back',tb); mv('strp-play',tb); mv('strp-fwd',tb); mv('strp-spd',tb); mv(ct.querySelector('.strp-tjg'),tb);
-    PLR.left.appendChild(PLR.cur); mv('strp-tools',PLR.left); PLR.left.appendChild(PLR.lsep); mv('strp-hideall',PLR.left); mv('strp-lockall',PLR.left); mv('strp-magnet',PLR.left); mv('strp-del',PLR.left); mv('strp-treebtn',PLR.left);
+    PLR.left.appendChild(PLR.cur); PLR.left.appendChild(PLR.era); PLR.left.appendChild(PLR.air); mv('strp-tools',PLR.left); PLR.left.appendChild(PLR.lsep); mv('strp-hideall',PLR.left); mv('strp-lockall',PLR.left); mv('strp-magnet',PLR.left); mv('strp-del',PLR.left); mv('strp-treebtn',PLR.left);
     el('strp-cw').appendChild(PLR.lg);
     mv('strp-date',ct,true);
     /* the playback down here, and only here (2 Nov 2026, Nestor: "they are the most important buttons on replay mode"; 5 Nov: "why do i need 2 play buttons in trade replay?"): copies that press the hidden originals, which keep the replay's state */
@@ -91820,7 +91851,7 @@ window.__stAZ = (function () {
     ct.insertBefore(PLR.day,PLR.rpt); ct.insertBefore(PLR.ses,PLR.rpt.nextSibling); plrDayPaint();
     /* the floating bar of favourite drawing tools and its star, as Replay's */
     if(!PLR.fav){ PLR.fav=mk('button','strp-ico'); PLR.fav.id='strp-plfav'; PLR.fav.type='button'; var fs0=el('stpr-favbtn'); PLR.fav.innerHTML=fs0?fs0.innerHTML:''; PLR.fav.onclick=function(){ try{ localStorage.setItem('st_replay_fav',plrFavOn()?'0':'1'); }catch(_){} plrFavPaint(); };
-      PLR.fb=mk('div','stpr-favbar'); PLR.fb.setAttribute('role','toolbar'); PLR.fb.onclick=function(ev){ var b=ev.target.closest&&ev.target.closest('[data-fvt]'); if(b&&S) setTool(b.getAttribute('data-fvt')); plrFavPaint(); };
+      PLR.fb=mk('div','stpr-favbar'); PLR.fb.setAttribute('role','toolbar'); PLR.fb.onclick=function(ev){ var b=ev.target.closest&&ev.target.closest('[data-fvt]'); if(b&&S){ var fid=b.getAttribute('data-fvt'); if(fid==='eraser'||fid==='airange') rUseX(fid); else setTool(fid); } plrFavPaint(); };
       PLR.fb.addEventListener('pointerdown',function(ev){ ev.stopPropagation(); var g=ev.target.closest&&ev.target.closest('.fv-grip'); if(!g) return; ev.preventDefault(); var e=PLR.fb, cw=el('strp-cw'), r=e.getBoundingClientRect(), dx=ev.clientX-r.left, dy=ev.clientY-r.top; e.classList.add('drag'); try{ g.setPointerCapture(ev.pointerId); }catch(_){}
         var mv=function(m){ var c=cw.getBoundingClientRect(); e.style.left=Math.round(Math.max(0,Math.min(c.width-r.width,m.clientX-c.left-dx)))+'px'; e.style.top=Math.round(Math.max(0,Math.min(c.height-r.height,m.clientY-c.top-dy)))+'px'; };
         var up=function(){ g.removeEventListener('pointermove',mv); g.removeEventListener('pointerup',up); g.removeEventListener('pointercancel',up); e.classList.remove('drag'); try{ localStorage.setItem('st_replay_favpos',JSON.stringify({ l:parseFloat(e.style.left)||0, t:parseFloat(e.style.top)||0 })); }catch(_){} };
@@ -91979,11 +92010,13 @@ window.__stAZ = (function () {
 
   // pointer interaction (capture on the chart element)
   function _ptrDown(e){ if(!S||!chartEl||!el('strp-modal-bg').classList.contains('show')) return; if(S.meas&&!S.meas.live) S.meas=null;   /* a Shift-measure goes with the next click */
-    if(!chartEl.contains(e.target)) return; flyShutR();
+    if(!chartEl.contains(e.target)) return; if(e.target.closest&&e.target.closest('.pl-arp')) return;   /* the AI range card's own buttons and box */
+    flyShutR();
     if(e.target.closest&&e.target.closest('.stpr-pathok')){ if(e.cancelable) e.preventDefault(); e.stopPropagation(); pathDone(); return; }   /* Done: the path ends where it is */
     /* LEFT button only. mousedown fires for every button, so a right-click was placing points and
        starting shapes as well as opening the context menu - one gesture doing two jobs, and drawing
        was never one of them. Middle-click is excluded for the same reason. */
+    if(e.button===2&&(RER||RA.on)){ e.stopPropagation(); e.preventDefault(); rModesOff(); RRC=Date.now(); rToolsPaint(); draw(); return; }   /* a right press puts the Eraser or AI range away (1 Dec 2026) */
     if(e.button!=null&&e.button!==0) return;   /* a touch has no button */
     // News badges sit ON the time axis, where coordinateToPrice returns null — so this has to be
     // tested BEFORE toP(), which bails out down there and would swallow every click on them.
@@ -91998,6 +92031,8 @@ window.__stAZ = (function () {
     hideCtx();
     var p=toP(e),xy=evXY(e); if(!p) return;
     if(rScale(xy.x,xy.y)) return;   /* a press on the price or time scale is the chart's: it scales (no drawing, no tool) */
+    if(RER&&S.activeTool==='none'){ e.stopPropagation(); e.preventDefault(); RERING=true; rEraseAt(xy.x,xy.y,true); return; }   /* the Eraser */
+    if(RA.on&&S.activeTool==='none'){ e.stopPropagation(); e.preventDefault(); raShut(); RA.i0=RA.i1=p.idx; RA.drag=true; raPaint(); return; }   /* AI range: the stretch starts here */
     /* Ctrl means two different things depending on whether a tool is armed: while drawing it
        clamps to a candle, and with nothing armed it starts a rubber band. They never overlap,
        because one needs a tool and the other needs none. */
@@ -92084,6 +92119,8 @@ window.__stAZ = (function () {
     }catch(_){} }
   if(_RAW) try{ document.addEventListener('pointerrawupdate',_ptrTrack,true); }catch(_){}
   function _ptrMoveAll(e){ if(!S) return;
+    if(RA.drag){ var rq=toP(e); if(rq){ RA.i1=rq.idx; raPaint(); } return; }
+    if(RERING){ if(!(e.buttons&1)) RERING=false; else { var exy=evXY(e); rEraseAt(exy.x,exy.y,false); return; } }
     if(S.pick){ var pk0=S.pick, pq0=evXY(e); if(Math.hypot(pq0.x-pk0.x0,pq0.y-pk0.y0)>(e.touches?8:4)){ S.pick=null; } }   /* it moved: the chart is being dragged, nothing is selected */
     if(!_RAW) _ptrTrack(e);
     if(S.marq){ var mxy=evXY(e); S.marq.x1=mxy.x; S.marq.y1=mxy.y; return; }
@@ -92144,9 +92181,10 @@ window.__stAZ = (function () {
       /* the drawing under the mouse: a position tool shows its tags while it is there */
       var hh=hit(xy.x,xy.y); S.hov=hh?hh.i:null; var onEdge=!hh&&!nh&&!!miniEdgeAt(xy); if(MP) MP.mzHot=onEdge;
       var osc=rScale(xy.x,xy.y);   /* the scales: their own resize cursor, as TradingView's */
-      chartEl.style.cursor=osc?(osc==='price'?'ns-resize':'ew-resize'):nh?'pointer':(hh?((hh.i!==S.sel||!S.drawings[hh.i]||rlk(S.drawings[hh.i]))?'pointer':window.__stDrawBar.cursor(S.drawings[hh.i],hh.part,P,xy)):(onEdge?'ew-resize':'crosshair')); }
+      chartEl.style.cursor=osc?(osc==='price'?'ns-resize':'ew-resize'):nh?'pointer':(hh?((hh.i!==S.sel||!S.drawings[hh.i]||rlk(S.drawings[hh.i]))?'pointer':window.__stDrawBar.cursor(S.drawings[hh.i],hh.part,P,xy)):(onEdge?'ew-resize':'crosshair')); if(RER){ var K1=rKit(); chartEl.style.cursor=hh&&K1?K1.cur():'crosshair'; } else if(RA.on) chartEl.style.cursor='col-resize'; }
       else { S.hov=null; if(S._newsHover&&!S._newsPinned){ S._newsHover=null; newsCard(null); } } }  }
-  function _ptrUp(){ if(!S) return;
+  function _ptrUp(){ if(!S) return; RERING=false;
+    if(RA.drag){ RA.drag=false; if(RA.i0===RA.i1){ raClear(); return; } if(RA.i1<RA.i0){ var ti=RA.i0; RA.i0=RA.i1; RA.i1=ti; } raPaint(); raPop(); return; }
     if(S.pick){ var pk1=S.pick, pki=S.drawings.indexOf(pk1.d); S.pick=null; if(pki>=0&&S.activeTool==='none'){ S.sel=pki; clearMulti(); S.noProps=false; updDel(); renderProps(); draw(); } return; }   /* pressed and let go without moving: selected */
     if(S.meas&&S.meas.live){ var md=S.meas.d; S.meas.live=false; if(md.a.idx===md.b.idx&&md.a.price===md.b.price) S.meas=null; return; }   /* a Shift-click with no drag: nothing to keep */
     if(S.pdn){ var pd=S.pdn; S.pdn=null; if(pd.far&&S.pending){ if(S.pending.st===1) S.pending.st=2; else pendDone(); return; } }   /* dragged out: let go, it is drawn */
@@ -92941,6 +92979,11 @@ window.__stAZ = (function () {
   .stpr-tfl .stpr-fav.on { color: #f5b300; } .stpr-tfl .stpr-fav.on svg path { fill: currentColor; }
   @media (hover: hover) { .stpr-tfl .stpr-fav:hover { color: #f5b300; background: rgba(255,255,255,.07); } }
   @media (hover: none) { .stpr-tfl .stpr-fav { opacity: .75; } }
+  .strp-plleft > .strp-plera, .strp-plleft > .strp-plair { position: relative; }
+  .strp-plleft > .strp-plera > .stpr-fav, .strp-plleft > .strp-plair > .stpr-fav { position: absolute; top: 1px; right: 1px; display: flex; align-items: center; justify-content: center; width: 13px; height: 13px; border-radius: 3px; color: #787b86; opacity: 0; transition: opacity .12s; }
+  .strp-card.strp-pl #strp-tb .strp-plleft > .strp-plera > .stpr-fav svg, .strp-card.strp-pl #strp-tb .strp-plleft > .strp-plair > .stpr-fav svg { width: 10px; height: 10px; }
+  .strp-plleft > .strp-plera:hover > .stpr-fav, .strp-plleft > .strp-plair:hover > .stpr-fav { opacity: 1; }
+  .strp-plleft > button > .stpr-fav.on { color: #f5b300; } .strp-plleft > button > .stpr-fav.on svg path { fill: currentColor; }
   .plat-left > .pl-era, .plat-left > .pl-air { position: relative; }
   .plat-left > .pl-era > .stpr-fav, .plat-left > .pl-air > .stpr-fav { position: absolute; top: 1px; right: 1px; display: flex; align-items: center; justify-content: center; width: 13px; height: 13px; border-radius: 3px; color: #787b86; opacity: 0; transition: opacity .12s; }
   .plat-left > .pl-era > .stpr-fav svg, .plat-left > .pl-air > .stpr-fav svg { width: 10px; height: 10px; }
@@ -97721,45 +97764,54 @@ window.__stAZ = (function () {
   function arPopPlace(){ var p = AR.p, pc = p && p.el.querySelector('.stpr-pc'); if (!pc || !AR.pop) return; var b = arX(p, Math.max(AR.t0, AR.t1)), a = arX(p, Math.min(AR.t0, AR.t1)), W = pc.clientWidth, pw = AR.pop.offsetWidth || 300;
     var x = (b == null ? W - pw - 70 : b + 10); if (x + pw > W - 64) x = Math.max(8, (a == null ? 8 : a - pw - 10)); AR.pop.style.left = Math.max(8, x) + 'px'; AR.pop.style.top = '48px'; }
   function arQs(){ return [['explain', T('Explain this price move', 'Explica este movimiento del precio')], ['events', T('Find events behind this move', 'Busca los eventos detrás de este movimiento')], ['tech', T('Analyze technicals in this area', 'Analiza los técnicos de esta zona')]]; }
-  function arPop(){ var p = AR.p, pc = p && p.el.querySelector('.stpr-pc'); if (!pc) return; arPopShut(); var d = pc.ownerDocument, sp = '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.6c.3 2.9 1.5 4.1 4.4 4.4-2.9.3-4.1 1.5-4.4 4.4-.3-2.9-1.5-4.1-4.4-4.4 2.9-.3 4.1-1.5 4.4-4.4z"/><path d="M12.6 9.6c.15 1.4.75 2 2.15 2.15-1.4.15-2 .75-2.15 2.15-.15-1.4-.75-2-2.15-2.15 1.4-.15 2-.75 2.15-2.15z"/></svg>';
-    AR.pop = d.createElement('div'); AR.pop.className = 'pl-arp';
-    AR.pop.innerHTML = '<div class="pl-arq">' + arQs().map(function(q){ return '<button type="button" data-arq="' + q[0] + '">' + sp + '<span>' + esc(q[1]) + '</span></button>'; }).join('') + '</div>'
+  var AR_SPARK = '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.6c.3 2.9 1.5 4.1 4.4 4.4-2.9.3-4.1 1.5-4.4 4.4-.3-2.9-1.5-4.1-4.4-4.4 2.9-.3 4.1-1.5 4.4-4.4z"/><path d="M12.6 9.6c.15 1.4.75 2 2.15 2.15-1.4.15-2 .75-2.15 2.15-.15-1.4-.75-2-2.15-2.15 1.4-.15 2-.75 2.15-2.15z"/></svg>';
+  // the card (Charts and Trade Replay): onAsk(question, kind) when a question is picked or typed; onEsc on Escape
+  function arCard(d, onAsk, onEsc){ var box = d.createElement('div'); box.className = 'pl-arp';
+    box.innerHTML = '<div class="pl-arq">' + arQs().map(function(q){ return '<button type="button" data-arq="' + q[0] + '">' + AR_SPARK + '<span>' + esc(q[1]) + '</span></button>'; }).join('') + '</div>'
       + '<div class="pl-ara" hidden></div><form class="pl-arf"><input type="text" maxlength="400" placeholder="' + esc(T('Ask about this range…', 'Pregunta por este rango…')) + '"><button type="submit" aria-label="' + esc(T('Ask', 'Preguntar')) + '"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button></form>';
-    ['mousedown', 'pointerdown', 'touchstart', 'wheel', 'dblclick'].forEach(function(k){ AR.pop.addEventListener(k, function(e){ e.stopPropagation(); }, { passive: true }); });
-    AR.pop.addEventListener('click', function(e){ e.stopPropagation(); var b = e.target.closest('[data-arq]'); if (b) { var q = arQs().filter(function(x){ return x[0] === b.getAttribute('data-arq'); })[0]; if (q) arAsk(q[1], q[0]); } });
-    AR.pop.querySelector('form').addEventListener('submit', function(e){ e.preventDefault(); e.stopPropagation(); var inp = AR.pop.querySelector('input'), v = (inp.value || '').trim(); if (v) { inp.value = ''; arAsk(v, 'own'); } });
-    AR.pop.addEventListener('keydown', function(e){ e.stopPropagation(); if (e.key === 'Escape') arClear(); });
-    pc.appendChild(AR.pop); arPopPlace(); try { AR.pop.querySelector('input').focus({ preventScroll: true }); } catch (e) {} }
-  function arPip(p){ var sm = PS(p).sym || {}, nm = String(sm.name || sm.key || ''), dg = PS(p).digits;
+    ['mousedown', 'pointerdown', 'touchstart', 'wheel', 'dblclick', 'contextmenu'].forEach(function(k){ box.addEventListener(k, function(e){ e.stopPropagation(); }, { passive: true }); });
+    box.addEventListener('click', function(e){ e.stopPropagation(); var b = e.target.closest('[data-arq]'); if (b) { var q = arQs().filter(function(x){ return x[0] === b.getAttribute('data-arq'); })[0]; if (q) onAsk(q[1], q[0]); } });
+    box.querySelector('form').addEventListener('submit', function(e){ e.preventDefault(); e.stopPropagation(); var inp = box.querySelector('input'), v = (inp.value || '').trim(); if (v) { inp.value = ''; onAsk(v, 'own'); } });
+    box.addEventListener('keydown', function(e){ e.stopPropagation(); if (e.key === 'Escape' && onEsc) onEsc(); });
+    return box; }
+  // the question asked and its answer, in the card; dataFn builds what is sent (a promise), alive says the card is still the one shown
+  async function arAnswer(box, q, dataFn, alive, placed){ if (!box || box._busy) return; var an = box.querySelector('.pl-ara'); an.hidden = false; box.classList.add('asked');
+    an.innerHTML = '<div class="pl-arqq">' + esc(q) + '</div><div class="pl-arw">' + esc(T('Reading the chart…', 'Leyendo el gráfico…')) + '</div>'; if (placed) placed(); box._busy = true;
+    try { var rg = await dataFn(); if (!rg) throw new Error(T('No candles in that stretch.', 'No hay velas en ese tramo.'));
+      var st = window.STAI; if (!st || !st.askRange) throw new Error(T('The assistant is not ready yet.', 'El asistente aún no está listo.'));
+      var rep = await st.askRange(rg); if (!alive()) return; an.innerHTML = '<div class="pl-arqq">' + esc(q) + '</div><div class="pl-arr">' + arMd(rep) + '</div>'; }
+    catch (e) { if (alive()) an.innerHTML = '<div class="pl-arqq">' + esc(q) + '</div><div class="pl-arr pl-arerr">' + esc(String(e && e.message || e)) + '</div>'; }
+    finally { box._busy = false; } }
+  function arPop(){ var p = AR.p, pc = p && p.el.querySelector('.stpr-pc'); if (!pc) return; arPopShut();
+    AR.pop = arCard(pc.ownerDocument, arAsk, arClear); pc.appendChild(AR.pop); arPopPlace(); try { AR.pop.querySelector('input').focus({ preventScroll: true }); } catch (e) {} }
+  function arPipOf(nm, cls, dg){
     if (/XAU|GOLD/i.test(nm)) return { pip: 0.1, unit: 'pips' }; if (/XAG/i.test(nm)) return { pip: 0.01, unit: 'pips' };
-    if (sm.cls === 'fx' || /^[A-Z]{6}$/.test(nm)) { var d = dg != null ? dg : (/JPY/.test(nm) ? 3 : 5); return { pip: (d === 5 || d === 3) ? Math.pow(10, 1 - d) : Math.pow(10, -d), unit: 'pips' }; }
+    if (cls === 'fx' || /^[A-Z]{6}$/.test(nm)) { var d = dg != null ? dg : (/JPY/.test(nm) ? 3 : 5); return { pip: (d === 5 || d === 3) ? Math.pow(10, 1 - d) : Math.pow(10, -d), unit: 'pips' }; }
     return { pip: 1, unit: 'points' }; }
   function arWhen(t){ try { return new Date(t * 1000).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }); } catch (e) { return new Date(t * 1000).toISOString().slice(0, 16); } }
-  async function arData(p, q, kind){ var a = Math.min(AR.t0, AR.t1), b = Math.max(AR.t0, AR.t1), B = (p.bars || []).filter(function(x){ return x.time >= a && x.time <= b; });
-    if (!B.length) return null; var px = arPip(p), pp = function(v){ return Math.round(v / px.pip * 10) / 10; }, dg = PS(p).digits != null ? PS(p).digits : 5, r5 = function(v){ return +(+v).toFixed(dg); };
+  // what goes to the assistant from a run of candles B ({time, open, high, low, close}); m: { q, kind, nm, tf (minutes), dg (digits), px ({pip, unit}) }
+  async function arPack(B, m){ if (!B || !B.length) return null; var px = m.px || arPipOf(m.nm, m.cls, m.dg), pp = function(v){ return Math.round(v / px.pip * 10) / 10; }, dg = m.dg != null ? m.dg : 5, r5 = function(v){ return +(+v).toFixed(dg); };
+    var a = B[0].time, b = B[B.length - 1].time, nm = String(m.nm || '');
     var hi = B[0], lo = B[0], big = B[0]; B.forEach(function(x){ if (x.high > hi.high) hi = x; if (x.low < lo.low) lo = x; if (Math.abs(x.close - x.open) > Math.abs(big.close - big.open)) big = x; });
     var step = Math.max(1, Math.ceil(B.length / 120)), C = [];
     for (var i = 0; i < B.length; i += step) { var g = B.slice(i, i + step), h = -1e18, l = 1e18; g.forEach(function(x){ h = Math.max(h, x.high); l = Math.min(l, x.low); }); C.push([arWhen(g[0].time), r5(g[0].open), r5(h), r5(l), r5(g[g.length - 1].close)]); }
-    var sm = PS(p).sym || {}, nm = String(sm.name || sm.key || ''), ev = [];
+    var ev = [];
     try { var sb = sbc(); if (sb) { var cc = /^[A-Z]{6}$/.test(nm) ? [nm.slice(0, 3), nm.slice(3)] : (/XAU|XAG|US30|NAS|SPX|US500|USTEC/i.test(nm) ? ['USD'] : (/GER|DAX|DE40/i.test(nm) ? ['EUR'] : (/UK100|FTSE/i.test(nm) ? ['GBP'] : [])));
-      var r = await sb.from('calendar_events').select('at,currency,title,impact,forecast,previous,actual').gte('at', new Date((a - 3600) * 1000).toISOString()).lte('at', new Date((b + p.tf * 60) * 1000).toISOString()).order('at', { ascending: true }).limit(60);
-      (r && r.data || []).forEach(function(e){ if (cc.length && cc.indexOf(String(e.currency || '').toUpperCase()) < 0) return; if (!/high|med/i.test(String(e.impact || '')) && kind !== 'events') return;
+      var r = await sb.from('calendar_events').select('at,currency,title,impact,forecast,previous,actual').gte('at', new Date((a - 3600) * 1000).toISOString()).lte('at', new Date((b + (m.tf || 1) * 60) * 1000).toISOString()).order('at', { ascending: true }).limit(60);
+      (r && r.data || []).forEach(function(e){ if (cc.length && cc.indexOf(String(e.currency || '').toUpperCase()) < 0) return; if (!/high|med/i.test(String(e.impact || '')) && m.kind !== 'events') return;
         ev.push({ time: arWhen(Date.parse(e.at) / 1000), currency: e.currency, event: e.title, impact: e.impact, actual: e.actual || null, forecast: e.forecast || null, previous: e.previous || null }); }); } } catch (e) {}
-    var tzn = ''; try { tzn = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
-    return { question: q, symbol: nm, tf: p.tf >= 1440 ? (p.tf / 1440) + 'D' : (p.tf >= 60 ? (p.tf / 60) + 'h' : p.tf + 'm'), tz: tzn, from: arWhen(B[0].time), to: arWhen(B[B.length - 1].time), unit: px.unit, step: step,
+    var tzn = ''; try { tzn = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {} var tf = m.tf || 1;
+    return { question: m.q, symbol: nm, tf: tf >= 1440 ? (tf / 1440) + 'D' : (tf >= 60 ? (tf / 60) + 'h' : tf + 'm'), tz: tzn, from: arWhen(a), to: arWhen(b), unit: px.unit, step: step,
       stats: { candles: B.length, open: r5(B[0].open), close: r5(B[B.length - 1].close), change: pp(B[B.length - 1].close - B[0].open), high: r5(hi.high), highAt: arWhen(hi.time), low: r5(lo.low), lowAt: arWhen(lo.time), range: pp(hi.high - lo.low),
         biggestCandle: { at: arWhen(big.time), size: pp(Math.abs(big.close - big.open)), dir: big.close >= big.open ? 'up' : 'down' } },
       events: ev, candles: C }; }
+  function arData(p, q, kind){ var a = Math.min(AR.t0, AR.t1), b = Math.max(AR.t0, AR.t1), B = (p.bars || []).filter(function(x){ return x.time >= a && x.time <= b; }), sm = PS(p).sym || {};
+    return arPack(B, { q: q, kind: kind, nm: String(sm.name || sm.key || ''), cls: sm.cls, dg: PS(p).digits, tf: p.tf }); }
   function arMd(t){ var h = esc(String(t || '')).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); var out = [], inL = false;
     h.split(/\n/).forEach(function(ln){ var m = /^\s*[-•*]\s+(.*)$/.exec(ln); if (m) { if (!inL) { out.push('<ul>'); inL = true; } out.push('<li>' + m[1] + '</li>'); } else { if (inL) { out.push('</ul>'); inL = false; } if (ln.trim()) out.push('<p>' + ln + '</p>'); } });
     if (inL) out.push('</ul>'); return out.join(''); }
-  async function arAsk(q, kind){ var p = AR.p, box = AR.pop; if (!p || !box || AR.busy) return; var an = box.querySelector('.pl-ara'); an.hidden = false; box.classList.add('asked');
-    an.innerHTML = '<div class="pl-arqq">' + esc(q) + '</div><div class="pl-arw">' + esc(T('Reading the chart…', 'Leyendo el gráfico…')) + '</div>'; arPopPlace(); AR.busy = true;
-    try { var rg = await arData(p, q, kind); if (!rg) throw new Error(T('No candles in that stretch.', 'No hay velas en ese tramo.'));
-      var st = window.STAI; if (!st || !st.askRange) throw new Error(T('The assistant is not ready yet.', 'El asistente aún no está listo.'));
-      var rep = await st.askRange(rg); if (AR.pop !== box) return; an.innerHTML = '<div class="pl-arqq">' + esc(q) + '</div><div class="pl-arr">' + arMd(rep) + '</div>'; }
-    catch (e) { if (AR.pop === box) an.innerHTML = '<div class="pl-arqq">' + esc(q) + '</div><div class="pl-arr pl-arerr">' + esc(String(e && e.message || e)) + '</div>'; }
-    finally { AR.busy = false; } }
+  function arAsk(q, kind){ var p = AR.p, box = AR.pop; if (!p || !box) return; arAnswer(box, q, function(){ return arData(p, q, kind); }, function(){ return AR.pop === box; }, arPopPlace); }
+  window.__stArKit = { card: arCard, answer: arAnswer, pack: arPack, pip: arPipOf, era: function(){ return ERA_SVG; }, air: function(){ return AIR_SVG; }, cur: function(){ return ERASE_CUR; }, star: function(){ return STAR; }, fav: function(){ return CFG.fav || []; }, favToggle: function(id){ favToggle(id); try { platPaint(); } catch (e) {} } };
   window.__stAR = { s: AR, data: function(q){ return AR.p ? arData(AR.p, q || 'test', 'own') : null; } };
   function eraseAt(p, x, y, say){ var h = hit(p, x, y), d = h && DW.list[h.i]; if (!d) return;
     if (lkd(d)) { if (say) lockSay(1); return; }
