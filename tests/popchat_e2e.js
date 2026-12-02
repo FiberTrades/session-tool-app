@@ -100,6 +100,7 @@
       var q = function (x) { return d.querySelector(x); }, vis = function (e) { if (!e) return false; var b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; }, slotX = d.querySelector('.plat-right .pl-chslot');
       var env = rr.querySelector('#dcx-dm-btn'), mt = rr.querySelector('#dcx-mtoggle');
       check(where + ': an envelope in the chat header, just left of the members button', vis(env) && mt && env.getBoundingClientRect().right <= mt.getBoundingClientRect().left + 2 && mt.getBoundingClientRect().left - env.getBoundingClientRect().right < 14, env && [env.getBoundingClientRect().right, mt && mt.getBoundingClientRect().left]);
+      var mn = rr.querySelector('.st-sc-minbtn'); check(where + ': no minimise arrow in the chat header', !mn || mn.getBoundingClientRect().width === 0);
       env.click(); for (var k3 = 0; k3 < 40 && !(q('#stdm-list .stdm-conv')); k3++) await W(150); await W(300);
       var dm = q('#stdm'), cv = q('#stdm-list .stdm-conv[data-pid="' + TROY + '"]');
       check(where + ': pressed, the DMs fill the chat panel (the list, Troy in it) instead of #session-chat', dm && slotX && slotX.contains(dm) && vis(dm) && !vis(rr) && vis(cv) && Math.abs(dm.getBoundingClientRect().width - slotX.getBoundingClientRect().width) < 3, dm && [!!slotX && slotX.contains(dm), vis(dm), vis(rr), !!cv]);
