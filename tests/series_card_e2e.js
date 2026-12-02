@@ -36,6 +36,25 @@
     var mr = -1, tl = -1, gap = false; for (var cx = X; cx < X + 2 * 200; cx++) { var pk = col(cx, isPink); if (pk && !gap) mr = cx; else if (!pk && mr > 0) gap = true; else if (pk && gap) { tl = cx; break; } }
     ok('the name is the pink lockup, not white', tl > 0 && count(tl, Y, 2 * 60, Hd, isText) < 20, tl);
     ok('the wordmark sits beside the mark, a clear gap between (about 16 px)', mr > X && tl > mr && (tl - mr) >= 2 * 12 && (tl - mr) <= 2 * 26, [mr, tl, (tl - mr) / 2]);
+    // Hide money on the card (Nestor, 2 Dec 2026: "on a series of 10 card i want the option to hide money gains/loss")
+    var realFT = CanvasRenderingContext2D.prototype.fillText, texts = [];
+    CanvasRenderingContext2D.prototype.fillText = function (t) { texts.push(String(t)); return realFT.apply(this, arguments); };
+    var snap = async function () { texts = []; got = null; HTMLAnchorElement.prototype.click = function () { if (/series/.test(this.download || '')) got = this.href; else realClick.call(this); };
+      document.getElementById('series-share-card').click(); for (var k2 = 0; k2 < 60 && !got; k2++) await W(150); HTMLAnchorElement.prototype.click = realClick; return texts.slice(); };
+    document.getElementById('stats-export-card').click(); await W(300);
+    var nmr = document.getElementById('series-share-nomoney-row'), nm = document.getElementById('series-share-nomoney');
+    ok('Download a card: a "Hide money" tick box', nmr && nmr.getBoundingClientRect().height > 0 && /Hide money/.test(nmr.textContent), nmr && nmr.textContent);
+    nm.checked = false; nm.dispatchEvent(new Event('change'));
+    var mon = ''; try { mon = fmtMoney(data.history[0].trades.reduce(function (a, x) { return a + tradeNetPL(x); }, 0)); } catch (e) {}
+    var t1 = await snap();
+    ok('not ticked: the money is on the card', !!mon && t1.indexOf(mon) >= 0 && t1.some(function (x) { return /% of account/.test(x); }), [mon, t1.filter(function (x) { return /account/.test(x); })]);
+    nm.checked = true; nm.dispatchEvent(new Event('change'));
+    var t2 = await snap();
+    ok('ticked: no money on the card, the R and the % of account still there', t2.indexOf(mon) < 0 && !t2.some(function (x) { return x.indexOf(mon) >= 0; }) && t2.some(function (x) { return /^[+−]\d+\.\d\d% of account$/.test(x); }), t2.filter(function (x) { return /account|\d/.test(x); }).slice(0, 8));
+    ok('...and remembered for next time', localStorage.getItem('st_series_card_nomoney') === '1');
+    document.getElementById('stats-export').click(); await W(200);
+    ok('Share (the post): no tick box there', nmr.getBoundingClientRect().height === 0);
+    nm.checked = false; nm.dispatchEvent(new Event('change')); CanvasRenderingContext2D.prototype.fillText = realFT; try { window.__closeSeriesShareModal(); } catch (e) {}
   } catch (e) { ok('test ran', false, String(e && e.stack || e)); }
   finally { HTMLAnchorElement.prototype.click = realClick; if (hist0 !== null) data.history = hist0; }
   return JSON.stringify(out);
