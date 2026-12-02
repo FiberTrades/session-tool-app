@@ -192,6 +192,15 @@
     tgt.dispatchEvent(new pwv.MouseEvent('click', { bubbles: true, cancelable: true, view: pwv, clientX: cx, clientY: cy })); await W(300);
     check('Live Charts\' window, after an app reload, something over the X: the X still closes the picture', pov && tgt === cover && !pov.classList.contains('open'), [pov && pov.className, tgt === cover]);
     cover.remove();
+    // Delete / Remove image from the chat in a chart window: the question opens in that window, not the app window behind (2 Dec 2026)
+    var cfYes = 0; window.STChat.confirmDelete(function () { cfYes++; }, { title: 'Remove image', msg: 'Remove the image from this message? The words stay.', ok: 'Remove' }); await W(250);
+    var cfp = sd.getElementById('stchat-confirm'), cfa = document.getElementById('stchat-confirm'), cfc = cfp && cfp.querySelector('.cf-card'), cfq = cfc && cfc.getBoundingClientRect();
+    var cfTop = cfq && cfc.contains(sd.elementFromPoint(cfq.left + cfq.width / 2, cfq.top + cfq.height / 2));
+    check('Live Charts\' window: Remove image asks in that window, on top, not in the app window', !!cfp && cfp.classList.contains('open') && cfTop && !(cfa && cfa.classList.contains('open')), [!!cfp, cfp && cfp.className, cfTop, cfa && cfa.className]);
+    cfp.querySelector('#stc-cf-ok').click(); await W(200);
+    check('...Remove there does it and shuts the question', cfYes === 1 && !cfp.classList.contains('open'), [cfYes, cfp.className]);
+    window.STChat.confirmDelete(function () { cfYes++; }); await W(200); cfp.querySelector('#stc-cf-cancel').click(); await W(200);
+    check('...Cancel there shuts it, nothing deleted', cfYes === 1 && !cfp.classList.contains('open'), [cfYes, cfp.className]);
     await picOpens(r1, 'Live Charts\' window');
     var rows = r1.querySelectorAll('.dcx-msg'), row = rows[rows.length - 1], more = row && row.querySelector('.dcx-more');
     var st1 = sd.createElement('style'); st1.textContent = '.dcx-msg.__pcfocus .dcx-actions{display:flex !important;}'; sd.head.appendChild(st1);   // its hover toolbar, as under the mouse
