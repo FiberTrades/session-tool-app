@@ -167,6 +167,11 @@
     check('...its message box and Send whole inside the panel', cq && sq && sq.right <= cq.right && cq.right <= pr.right + 1 && cq.bottom <= pr.bottom + 1 && sq.width >= 30, cq && [cq.right, cq.bottom, sq.right, pr.right, pr.bottom]);
     arrive({ id: 'pnew1', channel_id: 'ch-chat', sender_id: TROY, sender_name: 'Troy', body: 'Price tapped the 50% - in?', created_at: new Date().toISOString() });
     await W(1500);
+    // a chart window that outlived the app window's reload keeps an older copy of the chat's look: replaced (2 Dec 2026: "chat changes are not there")
+    sd.querySelectorAll('style#dcx-css').forEach(function (x, k) { if (k) x.remove(); else { x.removeAttribute('data-stsat'); x.textContent = x.textContent.split('.dcx-root.dcx-embed.dcx-plat #dcx-dm-btn{').join('.x-old{'); } });
+    var envVis = function () { var e = r1.querySelector('#dcx-dm-btn'); return !!e && e.getBoundingClientRect().width > 0; };
+    var hid0 = !envVis(); await W(3200);
+    check('Live Charts in its own window, with the old look left from before a reload: the current one replaces it, the envelope shows', hid0 && envVis() && sd.querySelectorAll('style#dcx-css').length === 1, [hid0, envVis(), sd.querySelectorAll('style#dcx-css').length]);
     await dmFlow(sd, r1, 'Live Charts in its own window');
     var lastTx = function (r) { var t = r && r.querySelectorAll('.dcx-msg .dcx-text'); return t && t.length ? t[t.length - 1].textContent : ''; };
     check('...a new message arrives there, the chat still at its end', /tapped the 50%/.test(lastTx(r1)) && atEnd(r1), lastTx(r1));
