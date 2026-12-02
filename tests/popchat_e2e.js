@@ -183,6 +183,15 @@
     arrive({ id: 'psp1', channel_id: 'ch-chat', sender_id: TROY, sender_name: 'Troy', body: S0, created_at: new Date().toISOString() });
     await W(1000); obs1.disconnect(); window.stTranslateText = tr0;
     check('...a Spanish message in that window: its English, the Spanish never on screen, the chat at its end', msg1.textContent.indexOf(E0) >= 0 && !trSeen.some(function (x) { return x.indexOf(S0) >= 0; }) && atEnd(r1), lastTx(r1));
+    // The X with the chart window's own buttons lying over it, after the app window was reloaded: that window kept the old page's mark (2 Dec 2026: "i cant close this photo in the charts chat the X doesnt work")
+    sd.defaultView.__stOvWired = true;
+    var pim = r1.querySelector('[data-mid="fpic"] .dcx-media'); pim.scrollIntoView({ block: 'center' }); await W(200); pim.click(); await W(500);
+    var pov = sd.getElementById('dcx-img'), px = sd.getElementById('dcx-img-x'), pq = px && px.getBoundingClientRect();
+    var cover = sd.createElement('div'); cover.style.cssText = 'position:fixed;z-index:2147483647;left:' + (pq.left - 10) + 'px;top:' + (pq.top - 10) + 'px;width:' + (pq.width + 20) + 'px;height:' + (pq.height + 20) + 'px;'; sd.body.appendChild(cover);
+    var pwv = sd.defaultView, cx = pq.left + pq.width / 2, cy = pq.top + pq.height / 2, tgt = sd.elementFromPoint(cx, cy);
+    tgt.dispatchEvent(new pwv.MouseEvent('click', { bubbles: true, cancelable: true, view: pwv, clientX: cx, clientY: cy })); await W(300);
+    check('Live Charts\' window, after an app reload, something over the X: the X still closes the picture', pov && tgt === cover && !pov.classList.contains('open'), [pov && pov.className, tgt === cover]);
+    cover.remove();
     await picOpens(r1, 'Live Charts\' window');
     var rows = r1.querySelectorAll('.dcx-msg'), row = rows[rows.length - 1], more = row && row.querySelector('.dcx-more');
     var st1 = sd.createElement('style'); st1.textContent = '.dcx-msg.__pcfocus .dcx-actions{display:flex !important;}'; sd.head.appendChild(st1);   // its hover toolbar, as under the mouse
