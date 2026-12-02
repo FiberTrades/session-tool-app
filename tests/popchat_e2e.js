@@ -28,7 +28,9 @@
       channel_messages: Array.apply(null, Array(40)).map(function (x, i) { return { id: 'f' + i, channel_id: 'ch-chat', sender_id: i % 3 ? TROY : ADMIN, sender_name: i % 3 ? 'Troy' : 'Nestor', body: ['Asia range marked', 'Spread is fine now', 'Patience, no setup yet', 'News at 13:30, careful', 'London open, EUR/USD sweeping the Asia low'][i % 5], created_at: new Date(now - (40 - i) * 60000).toISOString() }; }),
       channel_reactions: [{ channel_id: 'ch-chat', message_id: 'f38', user_id: ADMIN, emoji: '👍' }],
       roles: [{ id: 'r-admin', name: 'Admin', color: '#ffffff', position: 5, is_mod: true }, { id: 'r-pro', name: 'Journal Pro', color: '#5ca413', position: 0 }],
-      member_roles: [{ user_id: ADMIN, role_id: 'r-admin' }, { user_id: TROY, role_id: 'r-pro' }], channel_reads: []
+      member_roles: [{ user_id: ADMIN, role_id: 'r-admin' }, { user_id: TROY, role_id: 'r-pro' }], channel_reads: [],
+      dm_messages: [{ id: 'd1', sender_id: TROY, recipient_id: ADMIN, body: 'Did you take the London 50%?', created_at: new Date(now - 600000).toISOString() }, { id: 'd2', sender_id: ADMIN, recipient_id: TROY, body: 'Not yet, waiting', created_at: new Date(now - 500000).toISOString() }],
+      friendships: [{ requester_id: TROY, addressee_id: ADMIN, status: 'accepted' }]
     };
     (function () { var cv = document.createElement('canvas'); cv.width = 640; cv.height = 400; var g = cv.getContext('2d'); g.fillStyle = '#123456'; g.fillRect(0, 0, 640, 400); g.fillStyle = '#fc52ab'; g.fillRect(40, 40, 200, 120); window.__pcPic = cv.toDataURL('image/png');
       DB.channel_messages.push({ id: 'fgif', channel_id: 'ch-chat', sender_id: TROY, sender_name: 'Troy', body: '', attachment_url: 'https://media.giphy.com/media/abc/giphy.gif', attachment_type: 'image', attachment_name: 'g.gif', created_at: new Date(now - 90000).toISOString() });
@@ -38,14 +40,15 @@
     var MEMBERS = [{ id: ADMIN, name: 'Nestor', avatar: '', plan: 'comp', paid: true, is_admin: true }, { id: TROY, name: 'Troy', avatar: '', plan: 'comp', paid: true, is_admin: false }];
     var runQ = function (st) {
       var rows = DB[st.table] || [], match = function (r) { return st.filters.every(function (x) { return x[2] === 'in' ? x[1].indexOf(r[x[0]]) > -1 : String(r[x[0]]) === String(x[1]); }); };
-      if (st.op === 'insert') { var p = Array.isArray(st.payload) ? st.payload : [st.payload]; p.forEach(function (x) { (DB[st.table] = DB[st.table] || []).push(Object.assign({ id: 'n' + Math.random(), created_at: new Date().toISOString() }, x)); }); return { data: st.selectAfter ? p : null, error: null, status: 201 }; }
+      if (st.op === 'insert') { var p = (Array.isArray(st.payload) ? st.payload : [st.payload]).map(function (x) { var row = Object.assign({ id: 'n' + Math.random(), created_at: new Date().toISOString() }, x); (DB[st.table] = DB[st.table] || []).push(row); return row; }); return { data: st.selectAfter ? (st.single ? p[0] : p) : null, error: null, status: 201 }; }
       if (st.op !== 'select') return { data: null, error: null };
-      var res = rows.filter(match); return st.single ? { data: res[0] || null, error: null } : { data: res, error: null, count: res.length };
+      var res = rows.filter(function (r) { return match(r) && (!st.pairs || st.pairs.some(function (pp) { return r.sender_id === pp[0] && r.recipient_id === pp[1]; })); }); return st.single ? { data: res[0] || null, error: null } : { data: res, error: null, count: res.length };
     };
     var Q = function (table) {
       var st = { table: table, filters: [], op: 'select' }, b = {};
       ['select', 'order', 'limit', 'range', 'gte', 'lte', 'lt', 'gt', 'is', 'ilike', 'like', 'or', 'not', 'neq', 'contains', 'filter', 'match', 'textSearch', 'abortSignal', 'returns', 'csv'].forEach(function (k2) { b[k2] = function () { if (k2 === 'select' && st.op !== 'select') st.selectAfter = true; return b; }; });
       b.eq = function (a, v) { st.filters.push([a, v]); return b; }; b['in'] = function (a, v) { st.filters.push([a, v, 'in']); return b; };
+      b.or = function (q) { var pr = []; String(q).replace(/and\(sender_id\.eq\.([^,]+),recipient_id\.eq\.([^)]+)\)/g, function (m, x, y) { pr.push([x, y]); }); if (pr.length) st.pairs = pr; return b; };   // a conversation's pair
       b.maybeSingle = b.single = function () { st.single = true; return b; };
       b.insert = function (p) { st.op = 'insert'; st.payload = p; return b; }; b.update = function (p) { st.op = 'update'; st.payload = p; return b; }; b.upsert = function (p) { st.op = 'upsert'; st.payload = p; return b; }; b['delete'] = function () { st.op = 'delete'; return b; };
       b.then = function (res, rej) { return Promise.resolve().then(function () { return runQ(st); }).then(res, rej); }; b['catch'] = function (fn) { return b.then(null, fn); };
@@ -53,7 +56,7 @@
     };
     var SB = window.__stSB, from0 = SB.from.bind(SB), rpc0 = SB.rpc.bind(SB), COMM = /^(categories|channels|channel_|roles|member_roles|dm_|friend|profiles_public|community|presence|notif)/;
     SB.from = function (t) { return COMM.test(t) ? Q(t) : from0(t); };
-    SB.rpc = function (fn, a) { if (fn === 'st_admin_ids') return Promise.resolve({ data: [{ id: ADMIN }], error: null }); if (fn === 'st_members') return Promise.resolve({ data: MEMBERS, error: null }); if (fn === 'st_mark_channel_read') return Promise.resolve({ data: null, error: null }); return rpc0(fn, a); };
+    SB.rpc = function (fn, a) { if (fn === 'st_dm_threads') { var by = {}; DB.dm_messages.forEach(function (m) { var pp = m.sender_id === ADMIN ? m.recipient_id : (m.recipient_id === ADMIN ? m.sender_id : null); if (pp && (!by[pp] || m.created_at > by[pp].last_at)) by[pp] = { partner_id: pp, last_at: m.created_at, last_body: m.body }; }); return Promise.resolve({ data: Object.keys(by).map(function (k) { return by[k]; }), error: null }); } if (fn === 'st_admin_ids') return Promise.resolve({ data: [{ id: ADMIN }], error: null }); if (fn === 'st_members') return Promise.resolve({ data: MEMBERS, error: null }); if (fn === 'st_mark_channel_read') return Promise.resolve({ data: null, error: null }); return rpc0(fn, a); };
     var subs = [];
     var fakeChan = function () { var ch = { on: function (ev, f, cb) { if (f && f.table) subs.push({ ev: f.event, table: f.table, filter: f.filter || '', cb: cb }); return ch; }, subscribe: function (cb) { try { cb && cb('SUBSCRIBED'); } catch (e) {} return ch; }, unsubscribe: function () {}, send: function () { return Promise.resolve(); }, track: function () { return Promise.resolve(); }, presenceState: function () { return {}; } }; return ch; };
     var chan0 = SB.channel.bind(SB); SB.channel = function (name) { return /^realtime:stl-|^stl-/.test(String(name)) ? chan0(name) : fakeChan(); };
@@ -84,6 +87,36 @@
     var atEnd = function (r) { var ml = r && r.querySelector('#dcx-msgs'); return !!ml && ml.scrollHeight > ml.clientHeight + 50 && ml.scrollTop + ml.clientHeight >= ml.scrollHeight - 6; };
     var L0 = look(root());
     check('the chat in the app window: styled, the emoji small, no call button, at its newest message', L0.css && L0.emoji > 0 && L0.emoji <= 24 && L0.call === 'none' && L0.headFlex === 'flex' && atEnd(root()), L0);
+    // a reply to a long message and a big emoji, in a narrow panel: every message inside it (2 Dec 2026, Nestor: "why is this chat getting cut off on the right? this wasnt happening before")
+    arrive({ id: 'plong', channel_id: 'ch-chat', sender_id: ADMIN, sender_name: 'Nestor', body: 'but also when lows are broken price isnt always going to keep going lower, sometimes it ranges first and then the real move comes after', created_at: new Date().toISOString() });
+    arrive({ id: 'prep', channel_id: 'ch-chat', sender_id: TROY, sender_name: 'Troy', body: 'yep its a tricky one', reply_to: 'plong', created_at: new Date().toISOString() });
+    arrive({ id: 'pemo', channel_id: 'ch-chat', sender_id: ADMIN, sender_name: 'Nestor', body: '\ud83e\udd21', created_at: new Date().toISOString() });
+    arrive({ id: 'pwrap', channel_id: 'ch-chat', sender_id: TROY, sender_name: 'Troy', body: 'i reckon its for another inhiation down pull back to 50% and we didnt break on the recent bull move', created_at: new Date().toISOString() });
+    await W(1200); var swin = document.getElementById('stpr-win'); if (swin) swin.style.setProperty('--pl-rw', '264px'); await W(600); r1 = root();
+    var r1x = 0, r1 = root(), slot1 = document.querySelector('.plat-right .pl-chslot') || r1.parentNode, sr = slot1.getBoundingClientRect(), over = Array.prototype.filter.call(r1.querySelectorAll('.dcx-msg, .dcx-text, .dcx-reply-ref, .dcx-composer'), function (e) { var b = e.getBoundingClientRect(); return b.width && b.right > sr.right + 1; }).map(function (e) { return e.className + ':' + Math.round(e.getBoundingClientRect().right); });
+    check('...a narrow panel, a reply to a long message, a big emoji: every message and the box inside it', over.length === 0 && r1.getBoundingClientRect().right <= sr.right + 1, [Math.round(sr.left), Math.round(sr.right), Math.round(r1.getBoundingClientRect().right), over.slice(0, 4)]);
+    // The DMs in the Charts chat panel (Nestor, 2 Dec 2026: "can i also get in here the DMs?" ... "make sure they work exactly the same as the session-chat")
+    var dmFlow = async function (d, rr, where) {
+      var q = function (x) { return d.querySelector(x); }, vis = function (e) { if (!e) return false; var b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; }, slotX = d.querySelector('.plat-right .pl-chslot');
+      var env = rr.querySelector('#dcx-dm-btn'), mt = rr.querySelector('#dcx-mtoggle');
+      check(where + ': an envelope in the chat header, just left of the members button', vis(env) && mt && env.getBoundingClientRect().right <= mt.getBoundingClientRect().left + 2, env && [env.getBoundingClientRect().right, mt && mt.getBoundingClientRect().left]);
+      env.click(); for (var k3 = 0; k3 < 40 && !(q('#stdm-list .stdm-conv')); k3++) await W(150); await W(300);
+      var dm = q('#stdm'), cv = q('#stdm-list .stdm-conv[data-pid="' + TROY + '"]');
+      check(where + ': pressed, the DMs fill the chat panel (the list, Troy in it) instead of #session-chat', dm && slotX && slotX.contains(dm) && vis(dm) && !vis(rr) && vis(cv) && Math.abs(dm.getBoundingClientRect().width - slotX.getBoundingClientRect().width) < 3, dm && [!!slotX && slotX.contains(dm), vis(dm), vis(rr), !!cv]);
+      cv.click(); for (var k4 = 0; k4 < 40 && !(q('#stdm-msgs .dcx-msg')); k4++) await W(150); await W(400);
+      var th = q('#stdm-msgs'), cp = q('#stdm-composer'), sn = q('#stdm-send');
+      check(where + ': Troy\'s conversation opens in the panel, top to bottom: his messages, the message box and Send whole inside it', vis(th) && Math.abs(q('#stdm-title').getBoundingClientRect().top - slotX.getBoundingClientRect().top) < 30 && cp.getBoundingClientRect().bottom > slotX.getBoundingClientRect().bottom - 40 && /London 50%/.test(th.textContent) && vis(cp) && vis(sn) && sn.getBoundingClientRect().right <= slotX.getBoundingClientRect().right + 1 && !vis(q('.stdm-side')), th && th.textContent.slice(0, 80));
+      var n0 = DB.dm_messages.length, ta = q('#stdm-input'); ta.value = 'In at the 50%, stop under the box'; ta.dispatchEvent(new d.defaultView.Event('input', { bubbles: true })); sn.click();
+      for (var k5 = 0; k5 < 40 && DB.dm_messages.length === n0; k5++) await W(100); await W(500);
+      check(where + ': a message sent from there goes to Troy and shows in the conversation', DB.dm_messages.length === n0 + 1 && DB.dm_messages[DB.dm_messages.length - 1].recipient_id === TROY && /stop under the box/.test(th.textContent), [n0, DB.dm_messages.length]);
+      var rb = th.querySelector('.dcx-msg .dcx-more, .dcx-msg [data-act="react"], .dcx-msg .mi-react');
+      check(where + ': its messages have the same actions as #session-chat (react, reply, more)', !!th.querySelector('.dcx-msg') && !!rb, th.querySelector('.dcx-msg') && th.querySelector('.dcx-msg').className);
+      q('#stdm-back').click(); await W(300);
+      check(where + ': the arrow back: the list again', vis(q('#stdm-list')) && !vis(th));
+      q('#stdm-tochat').click(); await W(500);
+      check(where + ': its # arrow: back to #session-chat, the DMs put away', vis(rr) && !vis(q('#stdm')) && rr.querySelectorAll('.dcx-msg').length > 10);
+    };
+    await dmFlow(document, root(), 'Charts, app window');
     // A picture in the chat opens big in the window it was clicked in (Nestor, 2 Nov 2026: "i am clicking on this image and its not opening? why?").
     // A real mouse-like click on the picture, and elementFromPoint proves the big picture is on top, not just "open" behind the chart.
     var picOpens = async function (r, label) {
@@ -134,6 +167,7 @@
     check('...its message box and Send whole inside the panel', cq && sq && sq.right <= cq.right && cq.right <= pr.right + 1 && cq.bottom <= pr.bottom + 1 && sq.width >= 30, cq && [cq.right, cq.bottom, sq.right, pr.right, pr.bottom]);
     arrive({ id: 'pnew1', channel_id: 'ch-chat', sender_id: TROY, sender_name: 'Troy', body: 'Price tapped the 50% - in?', created_at: new Date().toISOString() });
     await W(1500);
+    await dmFlow(sd, r1, 'Live Charts in its own window');
     var lastTx = function (r) { var t = r && r.querySelectorAll('.dcx-msg .dcx-text'); return t && t.length ? t[t.length - 1].textContent : ''; };
     check('...a new message arrives there, the chat still at its end', /tapped the 50%/.test(lastTx(r1)) && atEnd(r1), lastTx(r1));
     // a Spanish message there: its English only, never the Spanish first (2 Nov 2026), as the app window is behind it
