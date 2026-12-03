@@ -23,6 +23,15 @@
     add.click(); await W(300);
     var inp = document.getElementById('stpr-tfn'), ir = inp && inp.getBoundingClientRect();
     ok('the +: the custom timeframe box, on the screen', inp && ir.left >= 0 && ir.right <= innerWidth && ir.top >= 0 && ir.bottom <= innerHeight, ir && [ir.left, ir.right, ir.top, ir.bottom]);
+    // a tap on the chart outside the box closes it (Nestor, 3 Dec 2026: "I need this box to go away when i click outside it on the chart")
+    var mnu = document.getElementById('stpr-menu'), pane = win.querySelector('.stpr-pane'), pr = pane.getBoundingClientRect(), tx = pr.left + 40, ty = pr.top + 60;
+    var hitEl = document.elementFromPoint(tx, ty), tch = new Touch({ identifier: 1, target: hitEl, clientX: tx, clientY: ty });
+    hitEl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: tx, clientY: ty, pointerType: 'touch' }));
+    hitEl.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [tch], targetTouches: [tch], changedTouches: [tch] })); await W(300);
+    ok('a tap on the chart outside the box closes it', !!pane.contains(hitEl) && !mnu.classList.contains('show'), [pane.contains(hitEl), mnu.className]);
+    tfb.click(); await W(300); document.querySelector('.ph-tfg [data-phtfadd]').click(); await W(300); inp = document.getElementById('stpr-tfn');
+    var ib = inp.getBoundingClientRect(); inp.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: ib.left + 5, clientY: ib.top + 5, pointerType: 'touch' })); await W(200);
+    ok('...a tap inside the box keeps it open', mnu.classList.contains('show'));
     inp.value = '2'; var mb = document.querySelector('[data-tfu="1"]'); if (mb) mb.click(); await W(100);
     document.querySelector('[data-tfok]').click();
     for (var w = 0; w < 60 && P._panes()[0].tf !== 2; w++) await W(100); await W(600);
