@@ -201,6 +201,10 @@ const NUDGE_TOPIC: Record<string, string> = {
   outside: "trading outside the session", news_hold: "red news", news_open: "red news", news_soon: "red news",
   against_bias: "a trade that went against the morning bias", no_bias: "trading on a day with no morning bias posted", reentry: "re-entering soon after a loss", streak: "losing streak",
 };
+// Heads-ups, not flags: "less than one trade left before your daily loss", "a red news release soon", "target reached". They are said BEFORE a
+// limit or as good news, so they never reach the week's lines (Nestor, 6 Dec 2026: the Focus said "The app flagged daily loss limit twice"
+// for a week he kept every limit - the two were daily_left heads-ups).
+const HEADS_UP = ["daily_left", "dd_left", "news_soon", "target_hit"];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 function dayName(key: string): string { const d = new Date(key + "T12:00:00Z"); return isNaN(d.getTime()) ? key : DAYS[d.getUTCDay()] + " " + key; }
 export function weekFacts(j: Any, now: number) {
@@ -221,10 +225,10 @@ export function weekFacts(j: Any, now: number) {
   const flawless = trades.filter((t) => t.reviewSnap && t.reviewSnap.execution === "Flawless").length;
   const biases = (Array.isArray(j.bh) ? j.bh : []).filter((b: Any) => b && b.dateKey && inWeek(String(b.dateKey)));
   const nl = (j && j.nl && typeof j.nl === "object") ? j.nl : {};
-  const nDays = Object.keys(nl).filter((k) => inWeek(k) && Object.keys(nl[k] || {}).some((x) => x.indexOf("sample:") !== 0));
+  const nDays = Object.keys(nl).filter((k) => inWeek(k) && Object.keys(nl[k] || {}).some((x) => x.indexOf("sample:") !== 0 && HEADS_UP.indexOf(String(nl[k][x] && nl[k][x].rule)) < 0));
   // what the nudges were about, by topic and how many - never their wording: a nudge is a reminder, not proof (greetings' rule)
   const topics: Record<string, number> = {};
-  nDays.forEach((k) => Object.keys(nl[k] || {}).forEach((x) => { const rl = nl[k][x] && nl[k][x].rule, tp = x.indexOf("sample:") !== 0 && NUDGE_TOPIC[String(rl)]; if (tp) topics[tp] = (topics[tp] || 0) + 1; }));
+  nDays.forEach((k) => Object.keys(nl[k] || {}).forEach((x) => { const rl = nl[k][x] && nl[k][x].rule, tp = x.indexOf("sample:") !== 0 && HEADS_UP.indexOf(String(rl)) < 0 && NUDGE_TOPIC[String(rl)]; if (tp) topics[tp] = (topics[tp] || 0) + 1; }));
   const rule = j && j.wr && j.wr[isoWeek(monday)];
   const r2 = (v: number) => Math.round(v * 100) / 100, wl = wins.length + losses.length;
   const perDay = [0, 1, 2, 3, 4, 5, 6].map((i) => { const k = addDays(monday, i), ts = trades.filter((t) => dayOf(t) === k); return { key: k, dow: i + 1, r: r2(ts.reduce((a, t) => a + rOf(t), 0)), n: ts.length }; });
@@ -271,6 +275,7 @@ Rules:
 - Never mention ICT, SMC or liquidity.
 - If they did not trade, praise the preparation they did (biases, reviews) and keep it short.
 - Sitting a day out (an Observation day, or no trade) is a disciplined choice. Never suggest trading more days or taking more trades.
+- Never use the words flagged, breached, exceeded, hit or crossed about a rule or limit. A limit was reached only if its entry in rules has flagged above 0.
 - Say a rule was kept only when the data says so (ruleOfTheWeek.followed true, or traded days without any nudge).
 - English is British English (colour, totalling). Check your grammar and spelling before you answer.`;
 
