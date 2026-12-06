@@ -84,6 +84,29 @@
     var wkChanged = wkKeep.filter(function (k) { return P(k, 'es').back !== k; });
     check('ordinary English is left alone (short of time, long day, high road, open shop, pants)', wkChanged.length === 0, wkChanged.map(function (k) { return [k, P(k, 'es').back]; }));
     check('Spanish "en be" is break-even', P('en be', 'en').back === 'en BE', P('en be', 'en').back);
+    // weekly check-up, 6 Dec 2026: "have u gone long" came back "¿Has ido mucho?", "get short" "ser breves", "2 pips" "2 pepitas"
+    var dec = [
+      ['ohhh thought u went long ?', 'ohhh I thought you entered a long position ?'],
+      ['have u gone long then', 'have you entered a long position then'],
+      ['im looking to get long now', "I'm looking to enter a long position now"],
+      ['we should just get short', 'we should just enter a short position'],
+      ['u still in', 'you still in the trade'],
+      ['Did you go for anything?', 'Did you take any trade?'],
+      ['jking your smashing it nest', "just kidding, you're doing it really well Nest"],
+      ['must have been a 2 pip stop', 'must have been a 2 pip stop loss'],
+      ['i just got wicked out', 'me saltó el stop con una mecha'], ['I got smoked out', 'me reventaron'],
+      ['yeah the weekly looks savage', 'yes the weekly chart looks savage'],
+      ['me trying to be clever and short the HTF move', 'me trying to be clever and sell the HTF move'],
+      ['when no bull intent shown', 'when no bullish intent shown'], ['but hey ho', 'but oh well'], ['loool imagine', 'jaja imagine'],
+      ["your be taking over", "you'll be taking over"], ['oh maybe if it was 2 pip sl', 'oh maybe if it was 2 pip SL']
+    ];
+    var decBad = dec.filter(function (c) { return P(c[0], 'es').back !== c[1]; }).map(function (c) { return { in: c[0], got: P(c[0], 'es').back, want: c[1] }; });
+    check('6 Dec chat: going long/short, still in, smashing it, Nest, pip stop, the weekly, short the move (' + dec.length + ' lines)', decBad.length === 0, decBad);
+    var decKeep = ['the days get long in summer', 'we fell short this time', 'I want to go long distances', 'move your be up', 'your going rate', 'a short story', 'the weekly meeting is at 10', 'I bought a nest box'];
+    var decChanged = decKeep.filter(function (k) { return P(k, 'es').back !== k; });
+    check('ordinary English is left alone (days get long, fell short, go long distances, your going rate, nest box)', decChanged.length === 0, decChanged.map(function (k) { return [k, P(k, 'es').back]; }));
+    var pp = P('2 pips before NFP', 'es');
+    check('pips and NFP are kept as typed (not "pepitas", "PFN")', /^2 ZXQ\d+QXZ before ZXQ\d+QXZ$/.test(pp.out), pp.out);
     // whole path with a stand-in translator that hands back what it was sent (and adds a full stop, as Google does)
     var realFetch = window.fetch;
     window.fetch = function (url) {
@@ -102,6 +125,12 @@
     var w4 = await window.stTranslateText('a sweet trade', 'auto', 'es');
     check('one-word replies are answered without the translator ("Morning" is not "Mañana"); inside a sentence the word is left to it',
       w1 === 'buenos días ☕' && w2 === 'genial' && w3 === 'hablamos mañana' && w4 === 'a sweet trade.', [w1, w2, w3, w4]);
+    var d1 = [];
+    for (var di = 0, dw = ['nice', 'nice one', 'cool', 'Tricky', 'jokes', 'straight tp', 'smashing it']; di < dw.length; di++) d1.push(await window.stTranslateText(dw[di], 'auto', 'es'));
+    check('6 Dec one-word replies: nice, nice one, cool, Tricky, jokes, straight tp, smashing it (not "lindo", "Frío", "Engaños")',
+      d1.join('|') === 'qué bien|bien hecho|genial|complicado|es broma|directo a TP|lo estás haciendo genial', d1);
+    var g1 = await window.stTranslateText('el 50% de una gama 15m y veo los oficios; la gama', 'en', 'es');
+    check('a range is "rango", not "gama"; "the trades" not "los oficios"', g1 === 'el 50% de un rango 15m y veo las operaciones; el rango.', g1);
     var o1 = await window.stTranslateText('solo 8 intercambios, un intercambio increíble y los intercambios; estás intercambiando puntos', 'en', 'es');
     var o2 = await window.stTranslateText('van tras la brecha 1D', 'en', 'es');
     check('a trade comes back "operación" with its article, a gap "gap"', o1 === 'solo 8 operaciones, una operación increíble y las operaciones; estás operando puntos.' && o2 === 'van tras el gap 1D.', [o1, o2]);
