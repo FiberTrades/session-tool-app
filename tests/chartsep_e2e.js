@@ -67,6 +67,9 @@
     var p0 = pn(0), lt = p0.times[p0.times.length - 1], bx = function (o) { var d = Object.assign({ type: 'long', a: { t: lt, price: 1.1 }, b: { t: lt + 60, price: 1.1 }, sl: 1.099, tp: 1.103 }, o); var g = P._posGeo(p0, d); return g ? g.x1 - g.x0 : null; };
     var bar = P._posGeo(p0, { type: 'long', a: { t: lt, price: 1.1 }, b: { t: lt + p0.step, price: 1.1 }, sl: 1.099, tp: 1.103 }), barW = bar ? bar.x1 - bar.x0 : 0;
     check('a trade box just taken is 24 candles wide, not a sliver', barW > 0 && Math.abs(bx({ trade: 'tb:9', live: 1 }) - 24 * barW) < 2, [bx({ trade: 'tb:9', live: 1 }), barW]);
+    var e40 = P._nowS() - 40 * p0.step, run40 = bx({ trade: 'tb:9', live: 1, a: { t: e40, price: 1.1 }, b: { t: e40 + 60, price: 1.1 } }), cl40 = bx({ trade: 'tb:9', a: { t: e40, price: 1.1 }, b: { t: e40 + 40 * p0.step, price: 1.1 } });
+    check('a trade running 40 candles keeps 6 candles of room past now', run40 > 45.5 * barW && run40 < 46.5 * barW, [run40 / barW]);
+    check('...closed after 40 candles it ends at its close', Math.abs(cl40 - 40 * barW) < 2, [cl40 / barW]);
     check('a drawn Long keeps the width it was drawn', bx({}) < 2 * barW, [bx({}), barW]);
     check('a trade box with its edge dragged keeps that width', bx({ trade: 'tb:9', bw: 1 }) < 2 * barW, [bx({ trade: 'tb:9', bw: 1 }), barW]);
     var cmen = cd.getElementById('stpr-menu'); if (cmen && cmen.classList.contains('show')) { clk(layBtn(cd)); await W(150); }
