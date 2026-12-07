@@ -98138,12 +98138,20 @@ window.__stAZ = (function () {
   // thin ring in its impact's colour. Releases on one candle sit side by side, highest impact first, "+n" past three; groups that would
   // touch are nudged apart, never stacked. Each flag is drawn once at its size in device pixels and copied pixel for pixel: no blur.
   var NFLAG = { USD: 'us', EUR: 'eu', GBP: 'gb', JPY: 'jp', CHF: 'ch', AUD: 'au', CAD: 'ca', NZD: 'nz', CNY: 'cn' }, NFI = {}, NFC = {};
-  function nFlagImg(c){ var im = NFI[c]; if (!im) { im = NFI[c] = new Image(); im.onload = function(){ im._ok = true; dirty(); };
+  /* Empty circles on the phone (Nestor, 7 Dec 2026: "Why don't these circles have flags in them?"): a phone's browser can say an svg has
+     loaded before it can draw it, and the empty copy was kept for good. Now drawn only once decoded, a copy with nothing in its middle is not
+     kept (tried again shortly), and a flag that failed to load is asked for again. */
+  function nFlagImg(c){ var im = NFI[c]; if (!im) { im = NFI[c] = new Image();
+      im.onload = function(){ var ok = function(){ im._ok = true; dirty(); }; if (im.decode) im.decode().then(ok, ok); else ok(); };
+      im.onerror = function(){ setTimeout(function(){ if (NFI[c] === im) delete NFI[c]; dirty(); }, 5000); };
       im.src = new URL('vendor/flags-st-1/' + c + '.svg', document.baseURI).href; }   // from this site
     return im._ok ? im : null; }
   function nFlagBmp(ccy, D, dpr){ var c = NFLAG[String(ccy || '').toUpperCase()]; if (!c) return null; var px = Math.round(D * dpr), k = c + '|' + px; if (NFC[k]) return NFC[k];
     var im = nFlagImg(c); if (!im) return null; var cv = document.createElement('canvas'); cv.width = px; cv.height = px; var cx = cv.getContext('2d');
-    cx.imageSmoothingQuality = 'high'; cx.drawImage(im, 0, 0, px, px); return (NFC[k] = cv); }
+    cx.imageSmoothingQuality = 'high'; cx.drawImage(im, 0, 0, px, px);
+    var mid = 0; try { mid = cx.getImageData(px >> 1, px >> 1, 1, 1).data[3]; } catch (e) { mid = 255; }
+    if (!mid && (NFC['n|' + k] = (NFC['n|' + k] || 0) + 1) < 20) { setTimeout(dirty, 250); return null; }   // drawn empty: not kept, tried again (20 times at most)
+    return (NFC[k] = cv); }
   function nImp(e){ var s2 = String(e && e.impact || '').toLowerCase(); return /high/.test(s2) ? 2 : (/med/.test(s2) ? 1 : 0); }   // red, orange, grey (low and holidays)
   // the flags' sizes: 25 px across, 22 on a phone (a touch bigger than TradingView's 22)
   function newsDims(){ var sm = PL.ph || phone(), FD = sm ? 14 : 17, GAP = 2, RING = 2; return { FD: FD, GAP: GAP, RING: RING, OR: FD / 2 + GAP + RING }; }
