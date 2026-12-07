@@ -63,15 +63,15 @@
     menuEl('stpr-pos').click(); await W(300);
     check('Position tool off from the chart window: its chart only', C.showPer[1] && C.showPer[1].pos === false && !C.showPer[0] && !C.showPer[2], C.showPer);
     check('...and the drawing test says so: a trade box hides there only', P._visibleOn({ type: 'long', trade: 'tb:1' }, 15, pn(1)) === false && P._visibleOn({ type: 'long', trade: 'tb:1' }, 1, pn(0)) === true, null);
-    // a trade's box is at least 24 candles wide from its entry (7 Dec 2026); a drawn one, or one whose edge was dragged, keeps its own
-    var p0 = pn(0), lt = p0.times[p0.times.length - 1], bx = function (o) { var d = Object.assign({ type: 'long', a: { t: lt, price: 1.1 }, b: { t: lt + 60, price: 1.1 }, sl: 1.099, tp: 1.103 }, o); var g = P._posGeo(p0, d); return g ? g.x1 - g.x0 : null; };
-    var bar = P._posGeo(p0, { type: 'long', a: { t: lt, price: 1.1 }, b: { t: lt + p0.step, price: 1.1 }, sl: 1.099, tp: 1.103 }), barW = bar ? bar.x1 - bar.x0 : 0;
-    check('a trade box just taken is 24 candles wide, not a sliver', barW > 0 && Math.abs(bx({ trade: 'tb:9', live: 1 }) - 24 * barW) < 2, [bx({ trade: 'tb:9', live: 1 }), barW]);
-    var e40 = P._nowS() - 40 * p0.step, run40 = bx({ trade: 'tb:9', live: 1, a: { t: e40, price: 1.1 }, b: { t: e40 + 60, price: 1.1 } }), cl40 = bx({ trade: 'tb:9', a: { t: e40, price: 1.1 }, b: { t: e40 + 40 * p0.step, price: 1.1 } });
-    check('a trade running 40 candles keeps 6 candles of room past now', run40 > 45.5 * barW && run40 < 46.5 * barW, [run40 / barW]);
+    // a running trade's box reaches 30 minutes past now (30 candles on 1m, 2 on 15m); closed it ends at the close; moved by hand it is the member's (7 Dec 2026)
+    var p0 = pn(0), now0 = P._nowS(), ah = 1800 / p0.step, bx = function (o) { var d = Object.assign({ type: 'long', a: { t: now0, price: 1.1 }, b: { t: now0 + 60, price: 1.1 }, sl: 1.099, tp: 1.103 }, o); var g = P._posGeo(p0, d); return g ? g.x1 - g.x0 : null; };
+    var bar = P._posGeo(p0, { type: 'long', a: { t: now0, price: 1.1 }, b: { t: now0 + p0.step, price: 1.1 }, sl: 1.099, tp: 1.103 }), barW = bar ? bar.x1 - bar.x0 : 0;
+    check('a trade just taken reaches 30 minutes ahead', barW > 0 && Math.abs(bx({ trade: 'tb:9', live: 1 }) - ah * barW) < 2, [bx({ trade: 'tb:9', live: 1 }) / barW, ah]);
+    var e40 = now0 - 40 * p0.step, run40 = bx({ trade: 'tb:9', live: 1, a: { t: e40, price: 1.1 }, b: { t: e40 + 60, price: 1.1 } }), cl40 = bx({ trade: 'tb:9', a: { t: e40, price: 1.1 }, b: { t: e40 + 40 * p0.step, price: 1.1 } });
+    check('...40 candles on it still reaches 30 minutes past now', Math.abs(run40 - (40 + ah) * barW) < 2, [run40 / barW, 40 + ah]);
     check('...closed after 40 candles it ends at its close', Math.abs(cl40 - 40 * barW) < 2, [cl40 / barW]);
     check('a drawn Long keeps the width it was drawn', bx({}) < 2 * barW, [bx({}), barW]);
-    check('a trade box with its edge dragged keeps that width', bx({ trade: 'tb:9', bw: 1 }) < 2 * barW, [bx({ trade: 'tb:9', bw: 1 }), barW]);
+    check('a running trade box moved by hand keeps where it was left', Math.abs(bx({ trade: 'tb:9', live: 1, bw: 1, b: { t: now0 + 5 * p0.step, price: 1.1 } }) - 5 * barW) < 2, [bx({ trade: 'tb:9', live: 1, bw: 1, b: { t: now0 + 5 * p0.step, price: 1.1 } }) / barW])
     var cmen = cd.getElementById('stpr-menu'); if (cmen && cmen.classList.contains('show')) { clk(layBtn(cd)); await W(150); }
     var m0 = document.getElementById('stpr-menu'); if (m0.classList.contains('show')) { clk(layBtn(document)); await W(150); }
 

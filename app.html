@@ -96590,12 +96590,16 @@ window.__stAZ = (function () {
   function emoNow(){ return DW.emoji || CFG.emoji || EMOJIS[0]; }
   function emoGeo(p, d){ var a = Pt(p, d.a); if (!a) return null; return { x: a.x, y: a.y, s: Math.max(12, Math.min(200, +d.size || 32)) }; }
   // a position tool on a chart: its box's sides and the entry, stop and target heights
-  /* A trade's box is at least 24 candles wide, as TradingView draws a new Long / Short (Nestor, 7 Dec 2026: "when i take a trade can the position
-     tool appear more like this? instead of so slim"): from entry to now it was a sliver for the first minutes. Drawn wider only, never stored;
-     once the member drags its right edge (d.bw) it is theirs. A running trade keeps 6 candles of room past the current one (Nestor, 7 Dec 2026:
-     "if it lasts longer than 24 candles, make it 30 candles" - always room ahead), so the price never runs against the box's edge. */
-  function posEnd(p, d){ var run = d.live && S && S.live, t = run ? Math.max(d.b.t, nowS()) : d.b.t;
-    if (d.trade && !d.bw && p.step > 0) t = Math.max(t, d.a.t + 24 * p.step, run ? nowS() + 6 * p.step : 0); return t; }
+  /* A trade's box while it runs reaches 30 minutes past now (Nestor, 7 Dec 2026: "when a position its opened for the position tool to already be
+     30 candles wide so on the 15m candles that is 2 candles ahead of current price and for the position tool to keep that distance from current
+     candle at all times, when the trade is closed then the position tool ends up on the candle the trade was closed and also if the box is moved
+     manually then the position tool now is managed by the user"): 30 candles on 1m, 2 on 15m, the same moment on every timeframe. Closed: it ends
+     at the close (tbSync). Moved or resized by hand (d.bw, tbOwn): where the member left it, nothing automatic any more. */
+  var TB_AHEAD = 1800;
+  function posEnd(p, d){ if (d.bw) return d.b.t; return (d.live && S && S.live) ? Math.max(d.b.t, nowS() + TB_AHEAD) : d.b.t; }
+  // a trade's box taken in hand: its right edge stays where it shows now, and from here on it is the member's
+  function tbOwn(p, d, o){ if (!d || !d.trade || d.bw || !d.b || (d.type !== 'long' && d.type !== 'short')) return; var t = posEnd(p, d);
+    d.b = { t: t, price: d.b.price }; if (o && o.b) o.b = { t: t, price: o.b.price }; d.bw = 1; delete d.live; }
   function posGeo(p, d){ var a = Pt(p, d.a), xr = d.b ? xOfT(p, posEnd(p, d)) : null, ye = yOf(p, d.a.price), ys = yOf(p, d.sl), yt = yOf(p, d.tp);
     if (!a || xr == null || ye == null || ys == null || yt == null) return null; return { ax: a.x, x0: Math.min(a.x, xr), x1: Math.max(a.x, xr), xr: xr, ye: ye, ys: ys, yt: yt }; }
   function bboxOf(p, d, pw){
@@ -97946,6 +97950,7 @@ window.__stAZ = (function () {
     if (DW.drag && DW.drag.group) { var gg = DW.drag, q3 = toP(gg.p, e); if (!q3) return;
       if (!gg.moved) { var gm3 = evXY(gg.p, e); if (Math.abs(gm3.x - gg.x0) < 3 && Math.abs(gm3.y - gg.y0) < 3) return; gg.moved = true; }
       if (gg.lock) { if (!gg.said) { gg.said = true; flash(T('One of them is locked: unlock it to move them together.', 'Uno de ellos está bloqueado: desbloquéalo para moverlos juntos.')); } return; }
+      if (!gg.own) { gg.own = 1; gg.group.forEach(function(k, n){ tbOwn(gg.p, DW.list[k], gg.origs[n]); }); }
       var g0 = gg.p, gL0 = lOfT(g0, gg.start.t), gL1 = lOfT(g0, q3.t), gdL = (gL0 == null || gL1 == null) ? 0 : gL1 - gL0, gdp = q3.price - gg.start.price;
       var gsh = function(z){ var L = lOfT(g0, z.t); return { t: L == null ? z.t : tOfL(g0, L + gdL), price: z.price + gdp }; };
       gg.group.forEach(function(k, n){ var d = DW.list[k], o = gg.origs[n]; if (!d || !o) return;
@@ -97955,7 +97960,8 @@ window.__stAZ = (function () {
       dirty(); return; }
     if (DW.drag) { var g = DW.drag, q2 = toP(g.p, e); if (!q2) return; var d = DW.list[g.i], o = g.orig;
       if (!g.moved) { var gm = evXY(g.p, e); if (Math.abs(gm.x - g.x0) < 3 && Math.abs(gm.y - g.y0) < 3) return; g.moved = true; }   // a click is not a drag
-      if (g.lock) { if (!g.said) { g.said = true; flash(CFG.dwLock ? T('Every drawing is locked: unlock them with the padlock beside the bin.', 'Todos los dibujos están bloqueados: desbloquéalos con el candado junto a la papelera.') : T('Locked: unlock it to move it.', 'Bloqueado: desbloquéalo para moverlo.')); } return; }
+      if (!g.lock && !g.own && /^(a|pr|body)$/.test(g.part)) { g.own = 1; tbOwn(g.p, d, o); }
+      if (g.lock) { if (!g.said) { g.said = true; flash(CFG.dwLock ?T('Every drawing is locked: unlock them with the padlock beside the bin.', 'Todos los dibujos están bloqueados: desbloquéalos con el candado junto a la papelera.') : T('Locked: unlock it to move it.', 'Bloqueado: desbloquéalo para moverlo.')); } return; }
       if (g.part === 'line') d.price = q2.price;
       else if (g.part === 'a') { d.a = { t: q2.t, price: q2.price }; if (d.type === 'note') { var A0 = Pt(g.p, o.a), A1 = Pt(g.p, d.a), ob = o.off || KIT.NOFF; if (A0 && A1) d.off = { x: ob.x - (A1.x - A0.x), y: ob.y - (A1.y - A0.y) }; } }   // a note's point: its box stays
       else if (g.part === 'b') d.b = { t: q2.t, price: q2.price };
@@ -97964,7 +97970,7 @@ window.__stAZ = (function () {
       else if (g.part === 't' || g.part === 'bo') { var tP = d[g.pt || 'a']; if (tP) tP.price = q2.price; }
       else if (g.part === 'c1') { d.a.t = q2.t; d.b.price = q2.price; } else if (g.part === 'c2') { d.b.t = q2.t; d.a.price = q2.price; }
       else if (g.part === 'esz') { var eg3 = emoGeo(g.p, d), m3 = evXY(g.p, e); if (eg3) d.size = Math.max(12, Math.min(200, Math.round(2 * Math.max(Math.abs(m3.x - eg3.x), Math.abs(m3.y - eg3.y))))); }
-      else if (g.part === 'psl') d.sl = q2.price; else if (g.part === 'ptp') d.tp = q2.price; else if (g.part === 'pr') { d.b.t = q2.t; d.bw = 1; }
+      else if (g.part === 'psl') d.sl = q2.price; else if (g.part === 'ptp') d.tp = q2.price; else if (g.part === 'pr') d.b.t = q2.t;
       else if ((d.type === 'path' || d.type === 'polyline' || d.type === 'ghost') && g.part !== 'body') { var pk = +String(g.part).slice(1), opz = o.pts || [], ocl = d.type === 'polyline' && opz.length > 3 && opz[0].t === opz[opz.length - 1].t && opz[0].price === opz[opz.length - 1].price;
         if (d.pts && d.pts[pk]) { d.pts[pk] = { t: q2.t, price: q2.price }; if (ocl && pk === 0) d.pts[d.pts.length - 1] = { t: q2.t, price: q2.price }; } }   // a path's point (a closed polyline's first is its last too)
       else if (g.part === 'po') d.off = (+o.off || 0) + (q2.price - g.start.price);   // a channel's other line: how far it is
