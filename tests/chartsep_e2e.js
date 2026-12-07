@@ -63,6 +63,12 @@
     menuEl('stpr-pos').click(); await W(300);
     check('Position tool off from the chart window: its chart only', C.showPer[1] && C.showPer[1].pos === false && !C.showPer[0] && !C.showPer[2], C.showPer);
     check('...and the drawing test says so: a trade box hides there only', P._visibleOn({ type: 'long', trade: 'tb:1' }, 15, pn(1)) === false && P._visibleOn({ type: 'long', trade: 'tb:1' }, 1, pn(0)) === true, null);
+    // a trade's box is at least 24 candles wide from its entry (7 Dec 2026); a drawn one, or one whose edge was dragged, keeps its own
+    var p0 = pn(0), lt = p0.times[p0.times.length - 1], bx = function (o) { var d = Object.assign({ type: 'long', a: { t: lt, price: 1.1 }, b: { t: lt + 60, price: 1.1 }, sl: 1.099, tp: 1.103 }, o); var g = P._posGeo(p0, d); return g ? g.x1 - g.x0 : null; };
+    var bar = P._posGeo(p0, { type: 'long', a: { t: lt, price: 1.1 }, b: { t: lt + p0.step, price: 1.1 }, sl: 1.099, tp: 1.103 }), barW = bar ? bar.x1 - bar.x0 : 0;
+    check('a trade box just taken is 24 candles wide, not a sliver', barW > 0 && Math.abs(bx({ trade: 'tb:9', live: 1 }) - 24 * barW) < 2, [bx({ trade: 'tb:9', live: 1 }), barW]);
+    check('a drawn Long keeps the width it was drawn', bx({}) < 2 * barW, [bx({}), barW]);
+    check('a trade box with its edge dragged keeps that width', bx({ trade: 'tb:9', bw: 1 }) < 2 * barW, [bx({ trade: 'tb:9', bw: 1 }), barW]);
     var cmen = cd.getElementById('stpr-menu'); if (cmen && cmen.classList.contains('show')) { clk(layBtn(cd)); await W(150); }
     var m0 = document.getElementById('stpr-menu'); if (m0.classList.contains('show')) { clk(layBtn(document)); await W(150); }
 

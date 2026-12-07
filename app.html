@@ -96590,7 +96590,11 @@ window.__stAZ = (function () {
   function emoNow(){ return DW.emoji || CFG.emoji || EMOJIS[0]; }
   function emoGeo(p, d){ var a = Pt(p, d.a); if (!a) return null; return { x: a.x, y: a.y, s: Math.max(12, Math.min(200, +d.size || 32)) }; }
   // a position tool on a chart: its box's sides and the entry, stop and target heights
-  function posGeo(p, d){ var a = Pt(p, d.a), xr = d.b ? xOfT(p, (d.live && S && S.live) ? Math.max(d.b.t, nowS()) : d.b.t) : null, ye = yOf(p, d.a.price), ys = yOf(p, d.sl), yt = yOf(p, d.tp);
+  /* A trade's box is at least 24 candles wide, as TradingView draws a new Long / Short (Nestor, 7 Dec 2026: "when i take a trade can the position
+     tool appear more like this? instead of so slim"): from entry to now it was a sliver for the first minutes. Drawn wider only, never stored;
+     once the member drags its right edge (d.bw) it is theirs. */
+  function posEnd(p, d){ var t = (d.live && S && S.live) ? Math.max(d.b.t, nowS()) : d.b.t; if (d.trade && !d.bw && p.step > 0) t = Math.max(t, d.a.t + 24 * p.step); return t; }
+  function posGeo(p, d){ var a = Pt(p, d.a), xr = d.b ? xOfT(p, posEnd(p, d)) : null, ye = yOf(p, d.a.price), ys = yOf(p, d.sl), yt = yOf(p, d.tp);
     if (!a || xr == null || ye == null || ys == null || yt == null) return null; return { ax: a.x, x0: Math.min(a.x, xr), x1: Math.max(a.x, xr), xr: xr, ye: ye, ys: ys, yt: yt }; }
   function bboxOf(p, d, pw){
     if (KH(d.type)) return KIT.box(d, kx(p, false, null, d));
@@ -97958,7 +97962,7 @@ window.__stAZ = (function () {
       else if (g.part === 't' || g.part === 'bo') { var tP = d[g.pt || 'a']; if (tP) tP.price = q2.price; }
       else if (g.part === 'c1') { d.a.t = q2.t; d.b.price = q2.price; } else if (g.part === 'c2') { d.b.t = q2.t; d.a.price = q2.price; }
       else if (g.part === 'esz') { var eg3 = emoGeo(g.p, d), m3 = evXY(g.p, e); if (eg3) d.size = Math.max(12, Math.min(200, Math.round(2 * Math.max(Math.abs(m3.x - eg3.x), Math.abs(m3.y - eg3.y))))); }
-      else if (g.part === 'psl') d.sl = q2.price; else if (g.part === 'ptp') d.tp = q2.price; else if (g.part === 'pr') d.b.t = q2.t;
+      else if (g.part === 'psl') d.sl = q2.price; else if (g.part === 'ptp') d.tp = q2.price; else if (g.part === 'pr') { d.b.t = q2.t; d.bw = 1; }
       else if ((d.type === 'path' || d.type === 'polyline' || d.type === 'ghost') && g.part !== 'body') { var pk = +String(g.part).slice(1), opz = o.pts || [], ocl = d.type === 'polyline' && opz.length > 3 && opz[0].t === opz[opz.length - 1].t && opz[0].price === opz[opz.length - 1].price;
         if (d.pts && d.pts[pk]) { d.pts[pk] = { t: q2.t, price: q2.price }; if (ocl && pk === 0) d.pts[d.pts.length - 1] = { t: q2.t, price: q2.price }; } }   // a path's point (a closed polyline's first is its last too)
       else if (g.part === 'po') d.off = (+o.off || 0) + (q2.price - g.start.price);   // a channel's other line: how far it is
@@ -101930,7 +101934,7 @@ window.__stAZ = (function () {
     _lines: function(i){ var p = panes[i || 0]; return p ? p.lines.map(function(l){ var o = l.options(); return { k: l._k, p: l._p, title: o.title, vis: !!(l._ln && l._ln.vis) && o.axisLabelVisible !== false }; }) : []; },
     _yOf: function(i, pr){ var p = panes[i || 0]; return p ? p.series.priceToCoordinate(pr) : null; }, _cfg: function(){ return CFG; }, _render: function(f){ render(f); },
     _layout: setLayout, _tf: setTf, _syms: function(){ return SYMS; }, _wl: function(){ return { list: wlList(), q: WL.q, hub: hubKey() }; }, _wlTerms: wlTerms, _wlSearch: wlSearch, _wlSug: function(){ return { q: WL.sugQ, qs: WL.sugQs, sug: WL.sug, d: WL.sugD }; }, _wlSymlist: wlSymlist, _canon: canon, _keyOf: keyOf, _paneBars: function(i){ return panes[i] ? paneBars(panes[i]) : null; },
-    _dr: function(){ return DW; }, _showOn: showOn, _layersDot: layersDot, _visibleOn: visibleOn, _quick: quickDraw, _copy: copySel, _paste: pasteClip, _pick: pickTool, _keyRows: keyRows, _keysMenu: function(){ keysMenu($('stpr-keysbtn')); }, _flyOpen: flyOpen, _flyShut: flyShut, _tg: function(){ return TG; },
+    _dr: function(){ return DW; }, _showOn: showOn, _layersDot: layersDot, _visibleOn: visibleOn, _posGeo: posGeo, _quick: quickDraw, _copy: copySel, _paste: pasteClip, _pick: pickTool, _keyRows: keyRows, _keysMenu: function(){ keysMenu($('stpr-keysbtn')); }, _flyOpen: flyOpen, _flyShut: flyShut, _tg: function(){ return TG; },
     _hit: function(i, x, y){ return hit(panes[i || 0], x, y); }, _bbox: function(i, d){ var p = panes[i || 0]; return p ? bboxOf(p, d, paneDims(p).pw) : null; }, _kx: function(i){ return kx(panes[i || 0]); }, _mini: function(i){ return miniCalc(panes[i || 0]); }, _miniFresh: function(){ panes.forEach(function(q){ q._mini = null; }); }, _look: look, _parseC: parseC, _lookSet: lookSet, _lookReset: function(){ CFG.look = {}; LK.pick = null; save(); lookAll(true); }, _txtBox: function(i, d){ return txtBox(panes[i || 0], d); }, _ms: ms, _msRaw: function(p){ return msRaw(p); }, _msSet: function(p, v){ msSet(p, v); }, _cfgSave: function(){ save(); }, _miniOn: function(k, p){ return miniOn(k, p); },
     _dwmStack: dwmStack, _newsPaint: newsPaint, _newsAt: newsHitsAt, _newsCardBody: newsCardBody, _nw: function(){ return NW; },
     _miniDraw: function(p, g, dm, mx){ MX = mx; MINI_P = p; try { drawMini(p, g, dm); } catch (e) {} MINI_P = null; MX = null; },
