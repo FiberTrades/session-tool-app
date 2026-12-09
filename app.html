@@ -94618,7 +94618,7 @@ window.__stAZ = (function () {
   function uLbl(u){ return u === 'R' ? 'R' : (u === 'pips' ? T('pips', 'pips') : T('pts', 'ptos')); }
 
   // ---- settings (synced) ----
-  var DEF = { sym: 'EURUSD', news: true, layout: 1, tfs: [5, 60, 15, 240], stopPx: {}, stopUnit: 'pips', tgtUnit: 'R', tgtR: 2, tgtPx: {}, tgtOn: true, speed: 0, ses: {}, marks: true, pos: true, mini: false, miniOff: {}, lv: { 2: 'h', 3: 'L' }, logFrom: 0, logDel: [], recent: [], max: false, savedAt: 0, dwHide: false, dwLock: false, dtpl: {}, ddef: {},
+  var DEF = { sym: 'EURUSD', news: true, layout: 1, tfs: [5, 60, 15, 240], stopPx: {}, stopUnit: 'pips', tgtUnit: 'R', tgtR: 2, tgtPx: {}, tgtOn: true, speed: 0, ses: {}, marks: true, pos: true, mini: false, miniOff: {}, lv: { 2: 'h', 3: 'L' }, logFrom: 0, logDel: [], recent: [], max: false, savedAt: 0, dwHide: false, dwLock: false, dtpl: {}, ddef: {}, dvis: {},
     // the Minimalist Manager panel (17 Oct 2026): seeded once from the member's own EA, then practice's own copy
     mm: { seeded: false, acct: '', on: true, col: false, ord: 'market', key: 'O', riskMode: 'amount', riskPct: 1, riskAmt: 100, lots: 0.1, minSL: {}, maxSL: {},
           beOn: true, beR: 1, beOffMode: 'rr', beOff: 0, tsUnit: 'rr', ts: [], pc: [], maxDay: 0 } };
@@ -94634,7 +94634,7 @@ window.__stAZ = (function () {
     if (!Array.isArray(c.mm.ts)) c.mm.ts = []; if (!Array.isArray(c.mm.pc)) c.mm.pc = []; c.mm.ts = c.mm.ts.slice(0, 4); c.mm.pc = c.mm.pc.slice(0, 4);
     if (['market', 'limit', 'stop'].indexOf(c.mm.ord) < 0) c.mm.ord = 'market'; if (!/^[A-Z0-9]$/.test(String(c.mm.key || ''))) c.mm.key = 'O';
     // the drawing templates (per tool: [{ n: name, l: look }]) and each tool's default look (19 Oct 2026)
-    var okObj = function(o){ return !!o && typeof o === 'object' && !Array.isArray(o); }; if (!okObj(c.dtpl)) c.dtpl = {}; if (!okObj(c.ddef)) c.ddef = {};
+    var okObj = function(o){ return !!o && typeof o === 'object' && !Array.isArray(o); }; if (!okObj(c.dtpl)) c.dtpl = {}; if (!okObj(c.ddef)) c.ddef = {}; if (!okObj(c.dvis)) c.dvis = {};
     Object.keys(c.dtpl).forEach(function(k){ var a = c.dtpl[k]; if (!Array.isArray(a)) { delete c.dtpl[k]; return; } c.dtpl[k] = a.filter(function(x){ return x && typeof x.n === 'string' && okObj(x.l); }).slice(0, 60); });
     Object.keys(c.ddef).forEach(function(k){ if (!okObj(c.ddef[k])) delete c.ddef[k]; });
     // Compare (19 Oct 2026): each chart's compared symbols, Back Testing's (cmp) and Live Charts' (cmpL) - up to 3, each its colour
@@ -97212,7 +97212,7 @@ window.__stAZ = (function () {
   function visDialog(i){ var d = DW.list[i]; if (!d) return; var snap = JSON.stringify({ vis: d.vis || null, tfs: d.tfs || null }), V = JSON.parse(JSON.stringify(d.vis || visFromTfs(d.tfs)));
     var apply = function(){ delete d.tfs; if (visFull(V)) delete d.vis; else d.vis = JSON.parse(JSON.stringify(V)); persist(); hlAll(); dirty(); };
     dlgOpen({ title: TOOLN[d.type] ? T(TOOLN[d.type][0], TOOLN[d.type][1]) : tyName(d.type), tabs: [{ name: T('Visibility', 'Visibilidad'), html: function(){ return visHtml(V); } }],
-      onOk: function(){ apply(); commit(); renderProps(); }, onCancel: function(){ var o = JSON.parse(snap); if (o.vis) d.vis = o.vis; else delete d.vis; if (o.tfs) d.tfs = o.tfs; else delete d.tfs; persist(); hlAll(); renderProps(); },
+      onOk: function(){ apply(); commit(); if (!d.trade) { if (!CFG.dvis || typeof CFG.dvis !== 'object') CFG.dvis = {}; if (d.vis) CFG.dvis[d.type] = JSON.parse(JSON.stringify(d.vis)); else delete CFG.dvis[d.type]; save(); } renderProps(); }, onCancel: function(){ var o = JSON.parse(snap); if (o.vis) d.vis = o.vis; else delete d.vis; if (o.tfs) d.tfs = o.tfs; else delete d.tfs; persist(); hlAll(); renderProps(); },   // OK: this tool's new drawings start with these timeframes (styleNew)
       onReset: function(){ V = visAll(); apply(); },
       onInput: function(el){ var k = el.getAttribute('data-k'); if (!k || !/^vis\./.test(k)) return false; visSet(V, k, el.type === 'checkbox' ? el.checked : el.value); apply(); return el.type !== 'range'; },
       onChange: function(el){ var k = el.getAttribute('data-k'); if (!k || !/^vis\./.test(k)) return false; visSet(V, k, el.type === 'checkbox' ? el.checked : el.value); apply(); return true; } }); }
@@ -97390,7 +97390,11 @@ window.__stAZ = (function () {
   function styleTgt(){ return (DW.sel != null && DW.list[DW.sel]) ? DW.list[DW.sel] : (DW.nsT[DW.tool] || (DW.nsT[DW.tool] = {})); }
   function styleType(){ return (DW.sel != null && DW.list[DW.sel]) ? DW.list[DW.sel].type : DW.tool; }
   // a new drawing: the look set for the next one (this session), else the tool's default (Templates), else the app's own
-  function styleNew(o){ var L = DW.nsT[o.type] || (CFG.ddef || {})[o.type]; if (L && window.__stDrawBar) window.__stDrawBar.applyLook(o, L); return o; }
+  /* each tool remembers the timeframes its drawings were last set to show on (Nestor, 9 Dec 2026: "can the tools/objects remember the time
+     frame selected for them? i am tired of having to change this every day"): set in a drawing's Visibility and OK'd, every new one of that
+     tool starts with them (CFG.dvis, synced); All timeframes again clears it */
+  function styleNew(o){ var L = DW.nsT[o.type] || (CFG.ddef || {})[o.type]; if (L && window.__stDrawBar) window.__stDrawBar.applyLook(o, L);
+    var V = (CFG.dvis || {})[o.type]; if (V && !o.vis) o.vis = JSON.parse(JSON.stringify(V)); return o; }
   function tyName(ty){ return { hline: T('HLINE', 'LÍNEA H'), trend: T('TREND', 'TENDENCIA'), rect: T('RECT', 'RECTÁNGULO'), fib: 'FIB', text: T('TEXT', 'TEXTO'), emoji: 'EMOJI', long: T('LONG POSITION', 'POSICIÓN LARGA'), short: T('SHORT POSITION', 'POSICIÓN CORTA'), range: T('DATE AND PRICE RANGE', 'RANGO DE FECHA Y PRECIO'), pen: T('BRUSH', 'PINCEL'),
     vline: T('VERTICAL LINE', 'LÍNEA VERTICAL'), ray: T('RAY', 'RAYO'), hray: T('HORIZONTAL RAY', 'RAYO HORIZONTAL'), arrow: T('ARROW', 'FLECHA'), path: T('PATH', 'TRAYECTORIA'), channel: T('PARALLEL CHANNEL', 'CANAL PARALELO'), brush: T('HIGHLIGHTER', 'RESALTADOR'), note: T('PRICE NOTE', 'NOTA DE PRECIO'), circle: T('ELLIPSE', 'ELIPSE') }[ty] || (TOOLN[ty] ? T(TOOLN[ty][0], TOOLN[ty][1]).toUpperCase() : String(ty || '').toUpperCase()); }   // the newer tools: their names
   // ---- the drawing toolbar (Nestor, 19 Oct 2026: "build all the tradingview suggestions! i love them!!"; window.__stDrawBar):
@@ -101953,7 +101957,7 @@ window.__stAZ = (function () {
     _lines: function(i){ var p = panes[i || 0]; return p ? p.lines.map(function(l){ var o = l.options(); return { k: l._k, p: l._p, title: o.title, vis: !!(l._ln && l._ln.vis) && o.axisLabelVisible !== false }; }) : []; },
     _yOf: function(i, pr){ var p = panes[i || 0]; return p ? p.series.priceToCoordinate(pr) : null; }, _cfg: function(){ return CFG; }, _render: function(f){ render(f); },
     _layout: setLayout, _tf: setTf, _syms: function(){ return SYMS; }, _wl: function(){ return { list: wlList(), q: WL.q, hub: hubKey() }; }, _wlTerms: wlTerms, _wlSearch: wlSearch, _wlSug: function(){ return { q: WL.sugQ, qs: WL.sugQs, sug: WL.sug, d: WL.sugD }; }, _wlSymlist: wlSymlist, _canon: canon, _keyOf: keyOf, _paneBars: function(i){ return panes[i] ? paneBars(panes[i]) : null; },
-    _dr: function(){ return DW; }, _showOn: showOn, _layersDot: layersDot, _visibleOn: visibleOn, _posGeo: posGeo, _nowS: nowS, _quick: quickDraw, _copy: copySel, _paste: pasteClip, _pick: pickTool, _keyRows: keyRows, _keysMenu: function(){ keysMenu($('stpr-keysbtn')); }, _flyOpen: flyOpen, _flyShut: flyShut, _tg: function(){ return TG; },
+    _dr: function(){ return DW; }, _showOn: showOn, _layersDot: layersDot, _visibleOn: visibleOn, _posGeo: posGeo, _nowS: nowS, _visDlg: visDialog, _styleNew: styleNew, _quick: quickDraw, _copy: copySel, _paste: pasteClip, _pick: pickTool, _keyRows: keyRows, _keysMenu: function(){ keysMenu($('stpr-keysbtn')); }, _flyOpen: flyOpen, _flyShut: flyShut, _tg: function(){ return TG; },
     _hit: function(i, x, y){ return hit(panes[i || 0], x, y); }, _bbox: function(i, d){ var p = panes[i || 0]; return p ? bboxOf(p, d, paneDims(p).pw) : null; }, _kx: function(i){ return kx(panes[i || 0]); }, _mini: function(i){ return miniCalc(panes[i || 0]); }, _miniFresh: function(){ panes.forEach(function(q){ q._mini = null; }); }, _look: look, _parseC: parseC, _lookSet: lookSet, _lookReset: function(){ CFG.look = {}; LK.pick = null; save(); lookAll(true); }, _txtBox: function(i, d){ return txtBox(panes[i || 0], d); }, _ms: ms, _msRaw: function(p){ return msRaw(p); }, _msSet: function(p, v){ msSet(p, v); }, _cfgSave: function(){ save(); }, _miniOn: function(k, p){ return miniOn(k, p); },
     _dwmStack: dwmStack, _newsPaint: newsPaint, _newsAt: newsHitsAt, _newsCardBody: newsCardBody, _nw: function(){ return NW; },
     _miniDraw: function(p, g, dm, mx){ MX = mx; MINI_P = p; try { drawMini(p, g, dm); } catch (e) {} MINI_P = null; MX = null; },
