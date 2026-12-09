@@ -67,6 +67,9 @@
     var p0 = pn(0), now0 = P._nowS(), ah = 1800 / p0.step, bx = function (o) { var d = Object.assign({ type: 'long', a: { t: now0, price: 1.1 }, b: { t: now0 + 60, price: 1.1 }, sl: 1.099, tp: 1.103 }, o); var g = P._posGeo(p0, d); return g ? g.x1 - g.x0 : null; };
     var bar = P._posGeo(p0, { type: 'long', a: { t: now0, price: 1.1 }, b: { t: now0 + p0.step, price: 1.1 }, sl: 1.099, tp: 1.103 }), barW = bar ? bar.x1 - bar.x0 : 0;
     check('a trade just taken reaches 30 minutes ahead', barW > 0 && Math.abs(bx({ trade: 'tb:9', live: 1 }) - ah * barW) < 2, [bx({ trade: 'tb:9', live: 1 }) / barW, ah]);
+    var p15 = pn(1), bx15 = function (o) { var d = Object.assign({ type: 'long', a: { t: now0, price: 1.1 }, b: { t: now0 + 60, price: 1.1 }, sl: 1.099, tp: 1.103 }, o); var g = P._posGeo(p15, d); return g ? g.x1 - g.x0 : null; };
+    var bar15 = P._posGeo(p15, { type: 'long', a: { t: now0, price: 1.1 }, b: { t: now0 + 900, price: 1.1 }, sl: 1.099, tp: 1.103 }), w15 = bar15 ? bar15.x1 - bar15.x0 : 0;
+    check('on the 15m chart the same trade box is 2 candles, not 30', p15.tf === 15 && w15 > 0 && Math.abs(bx15({ trade: 'tb:9', live: 1 }) - 2 * w15) < 2, [p15.tf, bx15({ trade: 'tb:9', live: 1 }) / w15]);
     var e40 = now0 - 40 * p0.step, run40 = bx({ trade: 'tb:9', live: 1, a: { t: e40, price: 1.1 }, b: { t: e40 + 60, price: 1.1 } }), cl40 = bx({ trade: 'tb:9', a: { t: e40, price: 1.1 }, b: { t: e40 + 40 * p0.step, price: 1.1 } });
     check('...40 candles on it still reaches 30 minutes past now', Math.abs(run40 - (40 + ah) * barW) < 2, [run40 / barW, 40 + ah]);
     check('...closed after 40 candles it ends at its close', Math.abs(cl40 - 40 * barW) < 2, [cl40 / barW]);

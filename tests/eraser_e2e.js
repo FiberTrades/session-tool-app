@@ -43,6 +43,12 @@
     ok('a right-click puts the Eraser away (back to the cross), with no menu', !eb.classList.contains('on') && document.querySelector('[data-plcur]').classList.contains('on') && !document.querySelector('.stpr-ctx:not([hidden])'), rcp);
     var ab2 = document.querySelector('[data-plair]'); ab2.click(); await W(100); rc(); await W(100);
     ok('...and the AI range too', !ab2.classList.contains('on') && document.querySelector('[data-plcur]').classList.contains('on'));
+    // a drawing tool too (9 Dec 2026: "drawing tools are not unselecting themselves when i click on the chart with the right mouse button")
+    P._pick('trend'); await W(100); var tOn = DW.tool === 'trend', rct = rc(); await W(100);
+    ok('a right-click puts a drawing tool down (back to the cross), with no menu', tOn && DW.tool === 'none' && rct && !document.querySelector('.stpr-ctx:not([hidden])'), [tOn, DW.tool, rct]);
+    rc(); await W(150); var cxm = document.querySelector('.stpr-ctx'), cxOn = !!cxm && !cxm.hidden && getComputedStyle(cxm).display !== 'none';
+    ok('...and with no tool, a right-click opens the chart\'s menu again', cxOn, cxm && cxm.outerHTML.slice(0, 80));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await W(80);
     eb.click(); await W(100);
     document.querySelector('[data-plcur]').click(); await W(100);
     ok('the cross puts the Eraser away', !eb.classList.contains('on') && document.querySelector('[data-plcur]').classList.contains('on'));
