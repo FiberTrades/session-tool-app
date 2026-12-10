@@ -109,9 +109,12 @@
     window.__stSB = Object.create(sb0 || null, { rpc: { value: function () { return Promise.resolve({ data: {} }); } }, functions: { value: { invoke: function (n, o) { calls.push(o.body); return Promise.resolve({ data: { ok: true } }); } } } });
     var nav = document.getElementById('settings-nav-business'); nav.style.display = ''; nav.click(); await W(1500);
     var ub = document.querySelector('#biz-firmrules [data-frr="undo"]'), bt = (document.querySelector('#biz-firmrules') || {}).textContent || '';
-    ok('Business says a row changed by itself, and what it was', !!ub && /Changed by itself 5 Nov/.test(bt) && /daily 5%/.test(bt), bt.slice(0, 200));
-    ok('Business shows the share per withdrawal and the day\'s high', /50 \/ 80%/.test(bt) && /from high/.test(bt), bt.slice(0, 200));
-    if (ub) { ub.click(); await W(300); } ok('Undo asks the server to put it back', calls.length === 1 && calls[0].op === 'review' && calls[0].action === 'undo' && calls[0].id === 30, calls);
+    // 10 Dec 2026 ("i dont need to see this, as long as you know it"): no card unless a change waits for his OK, and then only those rows
+    ok('Business: no Firm rules card when nothing waits to be checked', bt === '' && !ub, bt.slice(0, 200));
+    window.__stFirmTest.rows = rowsB.concat([{ id: 31, firm: 'Exact', program: '1step', plan: 'Wait', trust: 'found', rules: { target: { Challenge: 10 }, daily: 4, dd: 8, ddType: 'static', split: 80 }, proposed: { target: { Challenge: 10 }, daily: 3, dd: 8, ddType: 'static', split: 80 } }]);
+    if (window.__stFirmRules._reset) window.__stFirmRules._reset(); document.querySelector('.settings-nav-item[data-section="accounts"]').click(); await W(300); nav.click(); await W(1500);
+    bt = (document.querySelector('#biz-firmrules') || {}).textContent || '';
+    ok('...with a change to check: the card, with only that row', /1 change to check/.test(bt) && /Wait/.test(bt) && !/FTMO/.test(bt), bt.slice(0, 200));
     window.currentUser = cu0; window.__stSB = sb0; window.__stFirmTest.rows = rowsB; document.querySelector('.settings-nav-item[data-section="accounts"]').click(); await W(500);
     // what the EA is told (9.24): only an account measured from the day's high gets dlh; moved back to the day's start, it stays until tomorrow like any loosened rule
     var Q = mk('MT5 23', 'Exact Capital Ltd', 'Exact-Live', { firmPlan: 'Standard', program: '1step', _rulesAuto: true }); Q.kind = 'challenge'; Q.startingBalance = 10000; FRA.auto();
