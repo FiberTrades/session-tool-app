@@ -468,13 +468,15 @@ try{if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacInt
   }
   /* When the sign-in / paywall gate is open it scrolls internally; lock the page
      behind it so only the gate's own scrollbar shows (no duplicate page scrollbar). */
-  html:has(.stc-gate.open), body:has(.stc-gate.open) { overflow: hidden; }
+  /* (these five page locks were html/body:has() rules until 11 Dec 2026: a :has() on the page itself made every change anywhere restyle all
+     15,000 elements, 8-10 ms each time, a whole frame on every live price. Now classes on <html>, set by stPageLocks below <body>.) */
+  html.st-lk-gate, html.st-lk-gate body { overflow: hidden; }
   /* Same idea for any open modal (Settings included): lock the page behind it so
      swiping or wheeling the overlay can’t reach or move the tab underneath — phone or PC. */
-  html:has(.modal-bg.show), body:has(.modal-bg.show) { overflow: hidden; }
+  html.st-lk-modal, html.st-lk-modal body { overflow: hidden; }
   /* And for the Community's own pop-ups (Roles, Notifications, New channel, Assign roles...), which are .dcx-modal and
      were left out: wheeling over the Roles window moved the app underneath instead of the list (12 Oct 2026). */
-  html:has(.dcx-modal.open), body:has(.dcx-modal.open) { overflow: hidden; }
+  html.st-lk-dcx, html.st-lk-dcx body { overflow: hidden; }
   /* Dark scrollbar for the gate (matches the theme instead of the default light one). */
   .stc-gate { scrollbar-width: thin; scrollbar-color: #2a2a2a transparent; }
   .stc-gate::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -2233,7 +2235,7 @@ try{if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacInt
   /* Full-width soft pink wash below the ticker so the 40px gap blends into the page
      glow instead of reading as a flat-black band. On body (not the max-width .container)
      so it spans edge-to-edge and never leaves black side-margins showing as "borders". */
-  body:has(#ticker-bar:not([hidden])) { background: linear-gradient(to bottom, rgba(244,114,182,0.09), transparent 150px) no-repeat; }
+  html.st-tk-on body { background: linear-gradient(to bottom, rgba(244,114,182,0.09), transparent 150px) no-repeat; }
   /* Enough height that the embed is never clipped — adaptive sometimes renders a taller (stacked)
      layout, and a short bar cut it off / cramped it. Giving it room mirrors the mobile treatment. */
   /* Flex-center the (taller) TradingView iframe inside the short band so it's clipped EQUALLY top
@@ -6892,6 +6894,22 @@ try{if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacInt
 </style>
 </head>
 <body>
+<script>/* The page locks as classes on <html> (11 Dec 2026, "the app is running a little slow ... with a lag"): the gate, an open modal,
+   a Community pop-up, the ticker bar and Charts in phone full screen. As html/body:has() rules they restyled the whole page on every change. */
+(function(){ var de = document.documentElement, q = 0, SEL = '.stc-gate.open, .modal-bg.show, .dcx-modal.open, #ticker-bar, #page-livecharts, .stc-gate, .modal-bg, .dcx-modal';
+  function tog(c, on){ if (de.classList.contains(c) !== on) de.classList.toggle(c, on); }
+  function sync(){ q = 0; var b = document.body; if (!b) return; tog('st-lk-gate', !!document.querySelector('.stc-gate.open')); tog('st-lk-modal', !!document.querySelector('.modal-bg.show'));
+    tog('st-lk-dcx', !!document.querySelector('.dcx-modal.open')); var tk = document.getElementById('ticker-bar'); tog('st-tk-on', !!(tk && !tk.hidden));
+    var lc = document.getElementById('page-livecharts'); tog('st-lk-phfull', b.classList.contains('st-phfull') && !!(lc && lc.classList.contains('active'))); }
+  function hit(n){ return n && n.nodeType === 1 && (n.matches(SEL) || !!n.querySelector(SEL)); }
+  function soon(){ if (!q) { q = 1; Promise.resolve().then(sync); } }
+  window.stPageLocks = sync;
+  new MutationObserver(function(ms){ if (q) return; for (var i = 0; i < ms.length; i++) { var m = ms[i], t = m.target;
+      if (m.type === 'attributes') { if (t === document.body || (t.matches && t.matches(SEL))) { soon(); return; } continue; }
+      for (var j = 0; j < m.addedNodes.length; j++) if (hit(m.addedNodes[j])) { soon(); return; }
+      for (var k = 0; k < m.removedNodes.length; k++) if (hit(m.removedNodes[k])) { soon(); return; } } })
+    .observe(de, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync); sync(); })();</script>
 <script>
 /* Signed out, the app used to paint in full before the gate covered it. This holds it back.
    The key is the one the root gate reads: absent means there is certainly no session. */
@@ -94187,7 +94205,7 @@ window.__stAZ = (function () {
   /* ---- The platform on a phone (Nestor approved the phone mockup, 24 Oct 2026): Live in the Charts tab fills the screen - the chart,
      the open trade with a square Execute docked under it, the bottom toolbar; the Trade Manager slides up as a sheet. ---- */
   .ph-ov, .ph-tray, .ph-trade, .ph-bar, .ph-dim, .ph-sheet { display: none; }
-  body.st-phfull:has(#page-livecharts.active), html:has(body.st-phfull #page-livecharts.active) { overflow: hidden; }   /* full screen: locked */
+  html.st-lk-phfull, html.st-lk-phfull body { overflow: hidden; }   /* full screen: locked */
   .stpr-win.plat.plph { position: relative !important; z-index: 1; display: flex; flex-direction: column; gap: 0; padding: 0; max-height: none; overflow: hidden; border: 0; border-radius: 0; background: var(--pl-bg); }   /* in the page: the screen's width and height (plFit) */
   .stpr-win.plat.plph.ph-full { position: fixed !important; inset: 0; z-index: 850; width: auto !important; height: auto !important; margin: 0 !important; }
   .ph-cover, .ph-exit { display: none; }
@@ -101004,7 +101022,12 @@ window.__stAZ = (function () {
   function plPw(k){ var st = plSt(), w = +((st.rwp || {})[k]); if (!(w > 0)) w = +st.rw; if (!(w > 0)) w = (plView().innerWidth || 0) <= 1140 ? 264 : 300; return plPwMax(w, k); }   // its own, else the column's old one
   // a panel's width, held between its own narrowest and the widest that leaves the chart 55% of the platform (its 52 + 40 px bars and gaps
   // are 112 px): a width kept from a wider window is clamped here, never stuck (Nestor, 29 Oct 2026: "i cant make this panel any narrower")
-  function plPwTop(){ var win = $('stpr-win'), W = (win && win.clientWidth) || plView().innerWidth || 1600; return Math.min(640, Math.round(W * 0.45) - 112); }
+  /* The platform's width, kept by a ResizeObserver (Nestor, 11 Dec 2026: "i feel like the app is running a little slow a bit with a lag"): read
+     straight off the window it forced a layout of the whole page in the middle of every redraw, about 10 ms on each live price (once a second). */
+  var PWT = { el: null, w: 0, ro: null };
+  function plWinW(win){ if (!win) return 0; if (PWT.el !== win) { PWT.el = win; PWT.w = 0; try { if (PWT.ro) PWT.ro.disconnect(); var RO = ((win.ownerDocument && win.ownerDocument.defaultView) || window).ResizeObserver; PWT.ro = new RO(function(){ if (PWT.el === win) PWT.w = win.clientWidth; }); PWT.ro.observe(win); } catch (e) { PWT.ro = null; } }
+    if (!(PWT.w > 0) || !PWT.ro) PWT.w = win.clientWidth; return PWT.w; }   // until the observer first answers (or with none): read once
+  function plPwTop(){ var win = $('stpr-win'), W = plWinW(win) || plView().innerWidth || 1600; return Math.min(640, Math.round(W * 0.45) - 112); }
   function plPwMax(w, k){ var lo = PL_PWMIN[k] || 260; return Math.round(Math.max(lo, Math.min(plPwTop(), w))); }
   function plSave(){ try { localStorage.setItem('st_plat', JSON.stringify(PL.st)); } catch (e) {} }
   function plWant(){ var win = $('stpr-win'); if (window.__stPlatOff || !win) return '';   // __stPlatOff: the tests of the window as it was
