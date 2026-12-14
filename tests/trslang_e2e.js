@@ -105,6 +105,18 @@
     var decKeep = ['the days get long in summer', 'we fell short this time', 'I want to go long distances', 'move your be up', 'your going rate', 'a short story', 'the weekly meeting is at 10', 'I bought a nest box'];
     var decChanged = decKeep.filter(function (k) { return P(k, 'es').back !== k; });
     check('ordinary English is left alone (days get long, fell short, go long distances, your going rate, nest box)', decChanged.length === 0, decChanged.map(function (k) { return [k, P(k, 'es').back]; }));
+    // weekly check-up 14 Dec 2026
+    var d14 = [['it will take aisa high', 'it will take out el máximo de Asia'], ['took the london low', 'took out el mínimo de london'], ['price action before lnd was unreal', 'price action before London was incredible'],
+      ['the swing low from 27 march 25 and the 1 april 25', 'the swing low from 27 march 2025 and the 1 april 2025'], ['as long as i can move to be', 'as long as I can move the SL to BE'], ['i moved it to be now', 'I moved it to BE now'],
+      ['morning , why u long for the session', 'buenos días , why are you in a long position for the session'], ['Morning Troysie', 'buenos días Troysie'], ['thank fuck i moved it', 'thank goodness I moved it'],
+      ["they've done us dirty", "they've played dirty with us"], ['im off Troysie', "I'm leaving now, Troysie"], ['was a beaut set up', 'was a beautiful setup'], ['its always the way', 'siempre pasa lo mismo'],
+      ['this rate ill be looking for a buy', 'at this rate I\'ll be looking for a buy'], ['bang in 50%', 'exactly at 50%'], ['how come you sold it', 'why is it that you sold it'], ['this is a lucky dip', 'esto es una lotería'], ['Morning guys', 'buenos días a todos'],
+      ['nest do u want that', 'Nest do you want that'], ['here we go', 'allá vamos']];
+    var d14Bad = d14.filter(function (c) { return P(c[0], 'es').back !== c[1]; }).map(function (c) { return { in: c[0], got: P(c[0], 'es').back, want: c[1]}; });
+    check('14 Dec chat: Asia high, dates, move to be, why u long, Morning + name, done us dirty, set up (' + d14.length + ' lines)', d14Bad.length === 0, d14Bad);
+    var k14 = ['we moved to be closer to work', 'I move to be free', 'the morning session was good', 'Morning Session', "I'm off Monday", "I'm off today", 'I set up the chart', 'that set up the move', 'nest boxes are on the wall', 'the cat will take the high road', 'on 5 may 20 pips is enough', 'sell in may 25 times'];
+    var k14Bad = k14.filter(function (k) { return P(k, 'es').back !== k; });
+    check('ordinary English is left alone (moved to be closer, morning session, off Monday, set up the chart, nest boxes)', k14Bad.length === 0, k14Bad.map(function (k) { return [k, P(k, 'es').back]; }));
     var pp = P('2 pips before NFP', 'es');
     check('pips and NFP are kept as typed (not "pepitas", "PFN")', /^2 ZXQ\d+QXZ before ZXQ\d+QXZ$/.test(pp.out), pp.out);
     // whole path with a stand-in translator that hands back what it was sent (and adds a full stop, as Google does)
@@ -129,11 +141,19 @@
     for (var di = 0, dw = ['nice', 'nice one', 'cool', 'Tricky', 'jokes', 'straight tp', 'smashing it']; di < dw.length; di++) d1.push(await window.stTranslateText(dw[di], 'auto', 'es'));
     check('6 Dec one-word replies: nice, nice one, cool, Tricky, jokes, straight tp, smashing it (not "lindo", "Frío", "Engaños")',
       d1.join('|') === 'qué bien|bien hecho|genial|complicado|es broma|directo a TP|lo estás haciendo genial', d1);
+    var d2 = [];
+    for (var dj = 0, dv = ['nice !', 'nice yep', 'waiting', 'possibly', 'incase', 'how come??', 'wof', 'speak tomorrow x']; dj < dv.length; dj++) d2.push(await window.stTranslateText(dv[dj], 'auto', 'es'));
+    check('14 Dec short replies: nice !, waiting, possibly, incase, how come??, wof, speak tomorrow x',
+      d2.join('|') === 'qué bien !|sí, qué bien|esperando|posiblemente|por si acaso|¿por qué?|uf|hablamos mañana x', d2);
     var g1 = await window.stTranslateText('el 50% de una gama 15m y veo los oficios; la gama', 'en', 'es');
     check('a range is "rango", not "gama"; "the trades" not "los oficios"', g1 === 'el 50% de un rango 15m y veo las operaciones; el rango.', g1);
     var o1 = await window.stTranslateText('solo 8 intercambios, un intercambio increíble y los intercambios; estás intercambiando puntos', 'en', 'es');
     var o2 = await window.stTranslateText('van tras la brecha 1D', 'en', 'es');
     check('a trade comes back "operación" with its article, a gap "gap"', o1 === 'solo 8 operaciones, una operación increíble y las operaciones; estás operando puntos.' && o2 === 'van tras el gap 1D.', [o1, o2]);
+    var al = await window.stTranslateText('llega a el máximo, sería el mejor día el lunes', 'en', 'es');
+    check('"a el" joins into "al"; "sería el" and "día el" are left alone', al === 'llega al máximo, sería el mejor día el lunes.', al);
+    var el = await window.stTranslateText('eliminará a el máximo de Asia', 'en', 'es');
+    check('taking out a high has no "a" ("eliminará el máximo")', el === 'eliminará el máximo de Asia.', el);
     window.fetch = realFetch;
   } catch (err) {
     check('the test ran to the end', false, (err && err.message) + ' @ ' + String((err && err.stack) || '').split('\n')[1]);
