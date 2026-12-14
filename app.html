@@ -92,6 +92,9 @@ window.__stAskTradingDays = function(nextWeek){
     }catch(e){ resolve(true); }   // if the reminder cannot be shown, never block the post
   });
 };
+/* This load of the app. A window of its own (Live Charts, a chart window) outlives the app's reload with the last load's marks still on it and
+   its listeners dead, so what is wired on one is marked with this, never with a plain 1 (14 Dec 2026: GIFs there never stopped after a reload). */
+window.__stLoad = {};
 window._isGifUrl = function(u){ u = u || ''; return /\.gif(\?|#|$)/i.test(u) || /(^|\/\/)([^\/]*\.)?giphy\.com\//i.test(u); };
 /* GIFs hold a still frame and play on hover. An <img> running a GIF cannot be paused - there is no
    API for it - so the trick is to cover it with its own first frame and uncover it on hover. This
@@ -128,9 +131,10 @@ window.__stGifHold = (function(){
   function winOf(w){ try{ return (w.ownerDocument && w.ownerDocument.defaultView) || window; }catch(_){ return window; } }   // the window the GIF is in (Live Charts' own window too, 29 Oct 2026)
   function arm(w){
     if(!w || w.__stgifT) return;
+    w.__stgifTw = winOf(w);
     w.__stgifT = winOf(w).setTimeout(function(){ try{ w.classList.add('stgif-ready'); markSeen(w); }catch(_){} }, 10000);
   }
-  function obsOf(w){ var v = winOf(w); if(v === window) return obs || (obs = mkObs(window)); return v.__stGifObs || (v.__stGifObs = mkObs(v)); }
+  function obsOf(w){ var v = winOf(w); if(v === window) return obs || (obs = mkObs(window)); if(v.__stGifObsL !== window.__stLoad){ v.__stGifObsL = window.__stLoad; v.__stGifObs = mkObs(v); } return v.__stGifObs; }
   function mkObs(v){ var IO = v.IntersectionObserver || window.IntersectionObserver, o = new IO(function(entries){
       entries.forEach(function(en){ if(!en.isIntersecting) return; o.unobserve(en.target); arm(en.target); });   // seen once is all this needs to know
     }, { threshold: 0.25 }); return o; }
@@ -298,10 +302,11 @@ document.addEventListener('load', __stGifLoad, true);
 /* The same rule where the chat goes: Live Charts' own window (Nestor, 29 Oct 2026: "these GIFs just keep playing forever, add the
    limit same as in community"). That window's document gets the listeners above, and the GIFs already there - loaded where no
    listener heard them, or moved over before their ten seconds began - are painted and held again. */
-window.__stGifWire = function(doc){ try{ if(!doc || doc === document || doc.__stGifWired) return; doc.__stGifWired = 1; doc.addEventListener('load', __stGifLoad, true); doc.addEventListener('click', __stGifTap); }catch(_){} };
+window.__stGifWire = function(doc){ try{ if(!doc || doc === document || doc.__stGifWired === window.__stLoad) return; doc.__stGifWired = window.__stLoad; doc.addEventListener('load', __stGifLoad, true); doc.addEventListener('click', __stGifTap); }catch(_){} };
 window.__stGifSweep = function(root){
   try{ Array.prototype.forEach.call((root || document).querySelectorAll('.stgif'), function(w){
-    if(w.classList.contains('stgif-ready') || w.__stgifT) return;   // held already, or its ten seconds are running
+    if(w.classList.contains('stgif-ready')) return;   // held already
+    if(w.__stgifT){ if(w.__stgifTw === w.ownerDocument.defaultView) return; w.__stgifT = 0; }   // its ten seconds are running here; a window since closed took them with it
     var img = w.querySelector('img'); if(!img || !img.complete || !img.naturalWidth) return;
     w.__stgifSeen = 0; __stGifLoad({ target: img }); }); }catch(_){}
 };
@@ -6918,7 +6923,7 @@ try{if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacInt
   function flush(){ T = 0; if (!Q.length) return; var sb = window.__stSB; if (!sb || !window.currentUser) { if (Q.length > 40) Q = Q.slice(-40); T = setTimeout(flush, 10000); return; }
     var rows = Q.splice(0); if (!adm()) return; try { sb.from('st_freeze_log').insert(rows).then(function(){}, function(){}); } catch (e) {} }
   function where(pos, fn){ var out = []; try { Array.prototype.forEach.call(document.querySelectorAll('script:not([src])'), function(sc){ var t = sc.textContent; if (t.length <= pos) return; var x = t.slice(pos, pos + 90); if (!fn || x.indexOf(fn) >= 0 || /^\s*(async\s+)?function/.test(x)) out.push(x.replace(/\s+/g, ' ')); }); } catch (e) {} return out.slice(0, 2); }
-  window.__stFreezeWatch = function(w, label){ try { if (!w || w.__stFzOn || !w.PerformanceObserver) return; w.__stFzOn = 1;
+  window.__stFreezeWatch = function(w, label){ try { if (!w || w.__stFzOn === window.__stLoad || !w.PerformanceObserver) return; w.__stFzOn = window.__stLoad;
     new w.PerformanceObserver(function(l){ l.getEntries().forEach(function(e){ if (e.duration < 1000) return;
         var sc = Array.prototype.slice.call(e.scripts || []).sort(function(a, b){ return b.duration - a.duration; }).slice(0, 8).map(function(x){ var fn = x.sourceFunctionName || ''; return { fn: fn, inv: String(x.invoker || '').slice(0, 80), src: String(x.sourceURL || '').split('/').pop().slice(0, 50), pos: x.sourceCharPosition, ms: Math.round(x.duration), fsl: Math.round(x.forcedStyleAndLayoutDuration || 0), at: /app\.html/.test(x.sourceURL || '') ? where(x.sourceCharPosition, fn) : [] }; });
         Q.push({ win: label + ' ' + String((w.location && w.location.pathname) || '').slice(0, 40), dur: Math.round(e.duration), info: { t: Math.round(e.startTime), block: Math.round(e.blockingDuration || 0), styleLayout: e.styleAndLayoutStart ? Math.round(e.startTime + e.duration - e.styleAndLayoutStart) : 0, scripts: sc, vis: w.document && w.document.visibilityState, wins: (function(){ try { return window.__stPractice && window.__stPractice._cfg ? window.__stPractice._cfg().layout : null; } catch (x) { return null; } })() } }); });
@@ -63257,7 +63262,7 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
         var old = Array.prototype.slice.call(d.querySelectorAll('style[id="' + id + '"]')), same = old.filter(function (x) { return x.textContent === c.textContent; });
         if (same.length) { old.forEach(function (x) { if (x !== same[same.length - 1]) x.remove(); }); return; }
         try { var sn = d.importNode(c, true); sn.setAttribute('data-stsat', ''); d.head.appendChild(sn); old.forEach(function (x) { x.remove(); }); } catch (e) {} });
-      try { if (window.__stTwemojiObs && d.body && !d.__stTwObs) { d.__stTwObs = 1; window.__stTwemojiObs.observe(d.body, { childList: true, subtree: true }); } } catch (e) {} }   // new messages' emoji drawn there too
+      try { if (window.__stTwemojiObs && d.body && d.__stTwObs !== window.__stLoad) { d.__stTwObs = window.__stLoad; window.__stTwemojiObs.observe(d.body, { childList: true, subtree: true }); } } catch (e) {} }   // new messages' emoji drawn there too
     // The DMs in this panel (2 Dec 2026): the chat's envelope swaps #session-chat for the Community's DMs, the arrow by their title swaps back
     var dmOn = false;
     function scDm(on) { if (!host || !slot) return; var r = D().getElementById('dcx-root');
@@ -73515,7 +73520,7 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
     var _embHome=null;
     function embedIn(host, back){ build(); var o=_dmEl; if(!o||!host) return false; if(!_embHome) _embHome={ p:o.parentNode };
       if(o.parentNode!==host) host.appendChild(o); o.classList.add('stdm-emb'); _emb=true; _embBack=back||null;
-      var d=o.ownerDocument; if(d!==document && !d.__stdmClk && _docClk){ d.__stdmClk=1; d.addEventListener('click', _docClk); }
+      var d=o.ownerDocument; if(d!==document && d.__stdmClk!==window.__stLoad && _docClk){ d.__stdmClk=window.__stLoad; d.addEventListener('click', _docClk); }
       open._emb=1; try{ open(); }finally{ open._emb=0; } return true; }
     function unembed(){ var o=_dmEl; if(!o) return; var was=_emb; _emb=false; _embBack=null; if(!was) return; o.classList.remove('stdm-emb'); close();
       try{ if(_embHome && _embHome.p && o.parentNode!==_embHome.p) _embHome.p.appendChild(o); else if(o.ownerDocument!==document) document.body.appendChild(o); }catch(e){} }
