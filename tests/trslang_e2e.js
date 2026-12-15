@@ -83,6 +83,12 @@
     var wkKeep = ['I was short of time', 'it was a long day', 'take the high road', 'the shop is open', 'I bought pants', 'she was ill', 'we are long term holders'];
     var wkChanged = wkKeep.filter(function (k) { return P(k, 'es').back !== k; });
     check('ordinary English is left alone (short of time, long day, high road, open shop, pants)', wkChanged.length === 0, wkChanged.map(function (k) { return [k, P(k, 'es').back]; }));
+    // 15 Dec 2026: Aurora's "Me toco" (price hit her level) came back "I touch myself"
+    var toco = [['Me toco', 'I got hit'], ['me tocó!', 'I got hit!'], ['Me tocó en BE', 'I got stopped out at BE'], ['Toco mi SL', 'it hit my SL'], ['tocó mi entrada', 'it hit my entry'],
+      ['casi me toca', 'it almost hit me'], ['aunque me toco la direccion era correcta', 'aunque I got hit la direccion era correcta'], ['me tocó y luego se fue a mi TP', 'I got hit y luego se fue a mi TP'],
+      ['me tocó esperar toda la sesión', 'me tocó esperar toda la sesión'], ['me tocó la lotería', 'me tocó la lotería'], ['hoy me toca operar', 'hoy me toca operar']];
+    var tocoBad = toco.filter(function (c) { return P(c[0], 'en').back !== c[1]; }).map(function (c) { return { in: c[0], got: P(c[0], 'en').back, want: c[1] }; });
+    check('"me tocó" is price hitting my level, but "me tocó esperar" / "la lotería" / "me toca operar" are left alone', tocoBad.length === 0, tocoBad);
     check('Spanish "en be" is break-even', P('en be', 'en').back === 'en BE', P('en be', 'en').back);
     // weekly check-up, 6 Dec 2026: "have u gone long" came back "¿Has ido mucho?", "get short" "ser breves", "2 pips" "2 pepitas"
     var dec = [
