@@ -88601,6 +88601,11 @@ body.st-tour-on .tab.active{background:transparent !important;border-color:#2a2a
   function withA(c, a){ var p = parseC(c); return mkC(p.h, p.a * a); }
   // a dash pattern for a line of this width
   function dash(st, w){ w = +w || 1; return st === 'dashed' ? [Math.max(5, w * 3.5), Math.max(3, w * 2.5)] : (st === 'dotted' ? [Math.max(1.2, w), Math.max(2.5, w * 2)] : []); }
+  /* One position tool (Nestor, 17 Dec 2026: "i want all these to have the same settings as it is ultimatly the same tool"): Long, Short and
+     your trades' own boxes keep one look and one set of timeframes, kept as 'pos' (it was 'long' / 'short', and 'tb' for a day) */
+  function defKey(t){ return (t === 'long' || t === 'short' || t === 'tb') ? 'pos' : t; }
+  // a tool's kept setting in o (CFG.ddef or CFG.dvis); the position tool's old keys still read until another device has moved them
+  function defGet(o, t){ if (!o) return null; var k = defKey(t), v = o[k]; if (!v && k === 'pos') v = o.tb || o.long || o.short; return (v && typeof v === 'object') ? v : null; }
   function lookOf(d){ var o = {}; (KEYS[d && d.type] || []).forEach(function(k){ if (d[k] != null) o[k] = cp(d[k]); }); return o; }
   // a look put on a drawing: every part of it, so what it leaves out goes back to the app's own
   function applyLook(d, L){ (KEYS[d && d.type] || []).forEach(function(k){ if (L && L[k] != null) d[k] = cp(L[k]); else delete d[k]; }); return d; }
@@ -89238,7 +89243,7 @@ body.st-tour-on .tab.active{background:transparent !important;border-color:#2a2a
     function ty(){ return A.ty(); }
     function sel(){ return A.sel(); }
     function store(){ var s = A.store() || {}; if (!s.list) s.list = {}; if (!s.def) s.def = {}; return s; }
-    function defOf(t){ var s = store(), L = s.def[t]; return (L && typeof L === 'object') ? L : null; }
+    function defOf(t){ return defGet(store().def, t); }
     // what the bar shows: the drawing, or (a tool picked) the next one's look - this session's, else the tool's default
     function cur(){ var d = sel(); if (d) return d; var t = ty(); return A.nsGet(t) || defOf(t) || {}; }
     // what it changes: the drawing, or the next one's look (started from the default, so one change keeps the rest)
@@ -89249,7 +89254,7 @@ body.st-tour-on .tab.active{background:transparent !important;border-color:#2a2a
     /* Every change to a drawing's look is remembered as its tool's look for the next ones, kept with the chart settings (synced)
        (Nestor, 22 Oct 2026: "any changes to an object the app should remember those alterations for future and add button to
        reset to default"). Templates > Reset to default puts the app's own look back, on it and on new ones. */
-    function remember(){ var t = ty(); if (!t || !hasLook(t)) return; var s = store(), L = lookOf(Object.assign({ type: t }, cur())), dd = sel(), k = (dd && dd.trade) ? 'tb' : t;   // a trade's box: its own (17 Dec 2026)
+    function remember(){ var t = ty(); if (!t || !hasLook(t)) return; var s = store(), L = lookOf(Object.assign({ type: t }, cur())), k = defKey(t);
       if (Object.keys(L).length) s.def[k] = L; else delete s.def[k]; A.nsSet(t, null); A.save(); }
     function final(){ remember(); A.change(true); render(); }
     function live(){ A.change(false); paintBar(); }
@@ -89446,7 +89451,7 @@ body.st-tour-on .tab.active{background:transparent !important;border-color:#2a2a
       if ((g = t.closest('[data-tpa]'))) { var x = (store().list[ty0] || [])[+g.getAttribute('data-tpa')]; if (!x) return; useLook(x.l); closePop(); A.flash(T('Template applied: ', 'Plantilla aplicada: ') + x.n); return; }
       if ((g = t.closest('[data-tp]'))) { var a = g.getAttribute('data-tp'), s2 = store();
         if (a === 'save') { closePop(); saveDlg(); return; }
-        var k0 = (d && d.trade) ? 'tb' : ty0;
+        var k0 = defKey(ty0);
         if (a === 'resetnew') { delete s2.def[k0]; A.nsSet(ty0, null); A.save(); closePop(); render(); A.flash(T('New ' + nm(ty0, true) + ' have the app\'s look again; this one keeps its own.', 'Los nuevos ' + nm(ty0, true) + ' vuelven al aspecto de la app; este conserva el suyo.')); return; }
         if (a === 'reset') { if (d) applyLook(d, {}); delete s2.def[k0]; A.nsSet(ty0, null); A.save(); closePop(); A.change(!!d); render();
           A.flash(d ? T('The app\'s look is back, on this one and new ' + nm(ty0, true) + '.', 'Vuelve el aspecto de la app, en este y en los nuevos ' + nm(ty0, true) + '.') : T('New ' + nm(ty0, true) + ' have the app\'s look again.', 'Los nuevos ' + nm(ty0, true) + ' vuelven al aspecto de la app.')); return; } } }
@@ -89481,7 +89486,7 @@ body.st-tour-on .tab.active{background:transparent !important;border-color:#2a2a
       var go = function(){ var n = String(inp.value || '').trim().slice(0, 40); if (!n) { inp.focus(); return; } var s = store(), L = s.list[t] || (s.list[t] = []), ix = -1;
         L.forEach(function(x, i){ if (String(x.n).toLowerCase() === n.toLowerCase()) ix = i; });
         if (ix >= 0) L[ix] = { n: n, l: cp(look) }; else L.push({ n: n, l: cp(look) });
-        if (bg.querySelector('[data-tpd]').checked) { if (Object.keys(look).length) s.def[t] = cp(look); else delete s.def[t]; A.nsSet(t, null); }
+        if (bg.querySelector('[data-tpd]').checked) { if (Object.keys(look).length) s.def[defKey(t)] = cp(look); else delete s.def[defKey(t)]; A.nsSet(t, null); }
         A.save(); shut(); render(); A.flash(ix >= 0 ? T('Template updated: ' + n, 'Plantilla actualizada: ' + n) : T('Template saved: ' + n, 'Plantilla guardada: ' + n)); };
       inp.addEventListener('input', function(){ ok.disabled = !String(inp.value || '').trim(); });
       bg.addEventListener('click', function(e){ if (e.target === bg || e.target.closest('[data-tpc]')) { shut(); return; } if (e.target.closest('[data-tps]')) go(); });
@@ -89511,7 +89516,7 @@ body.st-tour-on .tab.active{background:transparent !important;border-color:#2a2a
     var dx = me.x - to.x, dy = me.y - to.y;
     if (/^(rect|range|fib|circle|ellipse)$/.test(d.type)) return diag(dx, dy);
     if (Math.abs(dy) < 0.35 * Math.abs(dx)) return 'ew-resize'; if (Math.abs(dx) < 0.35 * Math.abs(dy)) return 'ns-resize'; return diag(dx, dy); }
-  window.__stDrawBar = { cursor: dwCursor, make: make, KEYS: KEYS, durTxt: durTxt, icons: TICON, PAL: PAL, anchor: anchor, groundOf: groundOf, magnet: MAG, dlgDrag: dlgDrag, snapOHLC: snapOHLC, snapMag: snapMag, magText: magText, magCaret: magCaret, magMenu: magMenu, MAGI: MAGI, FIBS: FIBS, lookOf: lookOf, applyLook: applyLook, eff: eff, same: same, parseC: parseC, mkC: mkC, withA: withA, dash: dash,
+  window.__stDrawBar = { defKey: defKey, defGet: defGet, cursor: dwCursor, make: make, KEYS: KEYS, durTxt: durTxt, icons: TICON, PAL: PAL, anchor: anchor, groundOf: groundOf, magnet: MAG, dlgDrag: dlgDrag, snapOHLC: snapOHLC, snapMag: snapMag, magText: magText, magCaret: magCaret, magMenu: magMenu, MAGI: MAGI, FIBS: FIBS, lookOf: lookOf, applyLook: applyLook, eff: eff, same: same, parseC: parseC, mkC: mkC, withA: withA, dash: dash,
     DSTY: NDSTY, keysHtml: keysHtml, keyRows: keyRows, kit: { has: function(t){ return !!KT[t]; }, paint: kPaint, axis: kAxis, text: kText, hit: kHit, handles: kHandles, box: kBox, note: kNote, NOFF: NOFF,
       ltx: function(t){ return !!LTX[t]; }, lineText: function(d, X, P0, P1, o){ return kLTgeo(d, X, P0, P1, o); }, ltGeo: function(d, X){ return kLTk(d, X); }, ltDraw: kLTdraw, gapClip: kGapClip,
       txt: function(t){ return (K2[t] && K2[t].txt) || null; }, ted: function(d, X){ var o = K2[d.type]; return (o && o.ted) ? o.ted(d, X) : null; }, init: function(d){ var o = K2[d.type]; if (o && o.init) o.init(d); },
@@ -91686,7 +91691,7 @@ window.__stAZ = (function () {
   try{ RALL.hide=localStorage.getItem('st_replay_dwhide')==='1'; RALL.lock=localStorage.getItem('st_replay_dwlock')==='1'; }catch(_){}
   function rStore(){ var P0=window.__stPractice, C0=(P0&&P0._cfg)?P0._cfg():null; if(!C0) return null;
     if(!C0.dtpl||typeof C0.dtpl!=='object') C0.dtpl={}; if(!C0.ddef||typeof C0.ddef!=='object') C0.ddef={}; return {list:C0.dtpl,def:C0.ddef}; }
-  function rDef(t){ var s=rStore(); return (s&&s.def[t])||null; }
+  function rDef(t){ var s=rStore(); return s?((window.__stDrawBar&&window.__stDrawBar.defGet)?window.__stDrawBar.defGet(s.def,t):s.def[t]):null; }
   function rlk(d){ return !!(d&&(d.lock||RALL.lock)); }   /* locked: on its own, or every drawing (the toolbar's padlock) */
   function dbar(){ if(RBAR||!window.__stDrawBar) return RBAR;
     try{ if(window.__stPractice&&window.__stPractice.pull) window.__stPractice.pull(); }catch(_){}   /* the templates from the member's other devices */
@@ -94706,6 +94711,8 @@ window.__stAZ = (function () {
     var okObj = function(o){ return !!o && typeof o === 'object' && !Array.isArray(o); }; if (!okObj(c.dtpl)) c.dtpl = {}; if (!okObj(c.ddef)) c.ddef = {}; if (!okObj(c.dvis)) c.dvis = {};
     Object.keys(c.dtpl).forEach(function(k){ var a = c.dtpl[k]; if (!Array.isArray(a)) { delete c.dtpl[k]; return; } c.dtpl[k] = a.filter(function(x){ return x && typeof x.n === 'string' && okObj(x.l); }).slice(0, 60); });
     Object.keys(c.ddef).forEach(function(k){ if (!okObj(c.ddef[k])) delete c.ddef[k]; });
+    // the position tool's one setting (17 Dec 2026): taken from a trade's box's, else the Long's, else the Short's
+    ['ddef', 'dvis'].forEach(function(g){ var o = c[g]; if (!o.pos) { var f = o.tb || o.long || o.short; if (okObj(f)) o.pos = JSON.parse(JSON.stringify(f)); } delete o.tb; delete o.long; delete o.short; });
     // Compare (19 Oct 2026): each chart's compared symbols, Back Testing's (cmp) and Live Charts' (cmpL) - up to 3, each its colour
     ['cmp', 'cmpL'].forEach(function(k){ c[k] = (Array.isArray(c[k]) ? c[k].slice(0, 8) : []).map(function(L){ return Array.isArray(L) ? L.filter(function(x){ return x && typeof x.s === 'string' && x.s; }).slice(0, 3).map(function(x){ return { s: x.s.slice(0, 32), c: /^#[0-9a-f]{6}$/i.test(String(x.c || '')) ? x.c : '#f5a623' }; }) : []; }); }); c.dwHide = !!c.dwHide; c.dwLock = !!c.dwLock; return c; }
   var cfgT = 0;
@@ -97286,7 +97293,7 @@ window.__stAZ = (function () {
   function visDialog(i){ var d = DW.list[i]; if (!d) return; var snap = JSON.stringify({ vis: d.vis || null, tfs: d.tfs || null }), V = JSON.parse(JSON.stringify(d.vis || visFromTfs(d.tfs)));
     var apply = function(){ delete d.tfs; if (visFull(V)) delete d.vis; else d.vis = JSON.parse(JSON.stringify(V)); persist(); hlAll(); dirty(); };
     dlgOpen({ title: TOOLN[d.type] ? T(TOOLN[d.type][0], TOOLN[d.type][1]) : tyName(d.type), tabs: [{ name: T('Visibility', 'Visibilidad'), html: function(){ return visHtml(V); } }],
-      onOk: function(){ apply(); commit(); { var vk = d.trade ? 'tb' : d.type; if (!CFG.dvis || typeof CFG.dvis !== 'object') CFG.dvis = {}; if (d.vis) CFG.dvis[vk] = JSON.parse(JSON.stringify(d.vis)); else delete CFG.dvis[vk]; save(); } renderProps(); }, onCancel: function(){ var o = JSON.parse(snap); if (o.vis) d.vis = o.vis; else delete d.vis; if (o.tfs) d.tfs = o.tfs; else delete d.tfs; persist(); hlAll(); renderProps(); },   // OK: this tool's new drawings start with these timeframes (styleNew)
+      onOk: function(){ apply(); commit(); { var vk = dKey(d.type); if (!CFG.dvis || typeof CFG.dvis !== 'object') CFG.dvis = {}; if (d.vis) CFG.dvis[vk] = JSON.parse(JSON.stringify(d.vis)); else delete CFG.dvis[vk]; save(); } renderProps(); }, onCancel: function(){ var o = JSON.parse(snap); if (o.vis) d.vis = o.vis; else delete d.vis; if (o.tfs) d.tfs = o.tfs; else delete d.tfs; persist(); hlAll(); renderProps(); },   // OK: this tool's new drawings start with these timeframes (styleNew)
       onReset: function(){ V = visAll(); apply(); },
       onInput: function(el){ var k = el.getAttribute('data-k'); if (!k || !/^vis\./.test(k)) return false; visSet(V, k, el.type === 'checkbox' ? el.checked : el.value); apply(); return el.type !== 'range'; },
       onChange: function(el){ var k = el.getAttribute('data-k'); if (!k || !/^vis\./.test(k)) return false; visSet(V, k, el.type === 'checkbox' ? el.checked : el.value); apply(); return true; } }); }
@@ -97467,8 +97474,10 @@ window.__stAZ = (function () {
   /* each tool remembers the timeframes its drawings were last set to show on (Nestor, 9 Dec 2026: "can the tools/objects remember the time
      frame selected for them? i am tired of having to change this every day"): set in a drawing's Visibility and OK'd, every new one of that
      tool starts with them (CFG.dvis, synced); All timeframes again clears it */
-  function styleNew(o){ var L = DW.nsT[o.type] || (CFG.ddef || {})[o.type]; if (L && window.__stDrawBar) window.__stDrawBar.applyLook(o, L);
-    var V = (CFG.dvis || {})[o.type]; if (V && !o.vis) o.vis = JSON.parse(JSON.stringify(V)); return o; }
+  function dKey(t){ return (window.__stDrawBar && window.__stDrawBar.defKey) ? window.__stDrawBar.defKey(t) : t; }
+  function dGet(o, t){ return (window.__stDrawBar && window.__stDrawBar.defGet) ? window.__stDrawBar.defGet(o, t) : (o || {})[t]; }
+  function styleNew(o){ var L = DW.nsT[o.type] || dGet(CFG.ddef, o.type); if (L && window.__stDrawBar) window.__stDrawBar.applyLook(o, L);
+    var V = dGet(CFG.dvis, o.type); if (V && !o.vis) o.vis = JSON.parse(JSON.stringify(V)); return o; }
   function tyName(ty){ return { hline: T('HLINE', 'LÍNEA H'), trend: T('TREND', 'TENDENCIA'), rect: T('RECT', 'RECTÁNGULO'), fib: 'FIB', text: T('TEXT', 'TEXTO'), emoji: 'EMOJI', long: T('LONG POSITION', 'POSICIÓN LARGA'), short: T('SHORT POSITION', 'POSICIÓN CORTA'), range: T('DATE AND PRICE RANGE', 'RANGO DE FECHA Y PRECIO'), pen: T('BRUSH', 'PINCEL'),
     vline: T('VERTICAL LINE', 'LÍNEA VERTICAL'), ray: T('RAY', 'RAYO'), hray: T('HORIZONTAL RAY', 'RAYO HORIZONTAL'), arrow: T('ARROW', 'FLECHA'), path: T('PATH', 'TRAYECTORIA'), channel: T('PARALLEL CHANNEL', 'CANAL PARALELO'), brush: T('HIGHLIGHTER', 'RESALTADOR'), note: T('PRICE NOTE', 'NOTA DE PRECIO'), circle: T('ELLIPSE', 'ELIPSE') }[ty] || (TOOLN[ty] ? T(TOOLN[ty][0], TOOLN[ty][1]).toUpperCase() : String(ty || '').toUpperCase()); }   // the newer tools: their names
   // ---- the drawing toolbar (Nestor, 19 Oct 2026: "build all the tradingview suggestions! i love them!!"; window.__stDrawBar):
@@ -100080,14 +100089,14 @@ window.__stAZ = (function () {
     if (!(sl > 0) || Math.abs(sl - x.entry) < pip * 0.05) return null;
     if (!(tp > 0)) tp = x.entry + x.dir * Math.abs(x.entry - sl) * 2;   // no target on record: 2R
     return { sl: sl, tp: tp }; }
-  /* A trade's box takes the look and timeframes the last one was set to (Nestor, 17 Dec 2026: "the position tool that comes automatic when i put
-     a trade on also doesnt remember these settings"): kept as 'tb' in CFG.ddef / CFG.dvis, apart from the Long / Short tools drawn by hand. */
-  function tbLook(d){ try { var L = (CFG.ddef || {}).tb, V = (CFG.dvis || {}).tb; if (L && window.__stDrawBar) window.__stDrawBar.applyLook(d, L); if (V && !d.vis) d.vis = JSON.parse(JSON.stringify(V)); } catch (e) {} return d; }
+  /* A trade's box takes the position tool's look and timeframes (Nestor, 17 Dec 2026: "the position tool that comes automatic when i put
+     a trade on also doesnt remember these settings"): kept as 'pos' in CFG.ddef / CFG.dvis, the same as the Long / Short tools drawn by hand. */
+  function tbLook(d){ try { var L = dGet(CFG.ddef, 'pos'), V = dGet(CFG.dvis, 'pos'); if (L && window.__stDrawBar) window.__stDrawBar.applyLook(d, L); if (V && !d.vis) d.vis = JSON.parse(JSON.stringify(V)); } catch (e) {} return d; }
   // before 17 Dec 2026 nothing was kept: the newest box set by hand gives them, once
   function tbSeed(L){ try { if (!CFG.ddef || typeof CFG.ddef !== 'object') CFG.ddef = {}; if (!CFG.dvis || typeof CFG.dvis !== 'object') CFG.dvis = {}; if (CFG.tbSeeded) return false; CFG.tbSeeded = 1;
       var q = L.filter(function(x){ return x && x.trade; }).sort(function(a, b){ return ((b.a && b.a.t) || 0) - ((a.a && a.a.t) || 0); })[0]; if (!q) return true;
-      if (q.vis && !CFG.dvis.tb) CFG.dvis.tb = JSON.parse(JSON.stringify(q.vis));
-      if (!CFG.ddef.tb && window.__stDrawBar && window.__stDrawBar.lookOf) { var lk = window.__stDrawBar.lookOf(q); if (lk && Object.keys(lk).length) CFG.ddef.tb = lk; } return true; } catch (e) { return false; } }
+      if (q.vis && !dGet(CFG.dvis, 'pos')) CFG.dvis.pos = JSON.parse(JSON.stringify(q.vis));
+      if (!dGet(CFG.ddef, 'pos') && window.__stDrawBar && window.__stDrawBar.lookOf) { var lk = window.__stDrawBar.lookOf(q); if (lk && Object.keys(lk).length) CFG.ddef.pos = lk; } return true; } catch (e) { return false; } }
   function tbDayStart(t){ var o = zParts(t * 1000, LON); return t - ((+o.hour % 24) * 3600 + (+o.minute) * 60 + (+o.second)); }   // today's 00:00 London
   function tbSync(F){ if (!S || !S.live || !F || !F.sym || !lvData()) return; var raw = F.sym.raw, L = dwListOf(raw), now = nowS(), ch = false, mk = false;
     if (!CFG.tbMade || typeof CFG.tbMade !== 'object') CFG.tbMade = {}; if (!CFG.tbFrom) { CFG.tbFrom = tbDayStart(now); mk = true; }

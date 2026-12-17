@@ -44,15 +44,17 @@
     C.ddef = {}; C.dvis = {}; delete C.tbSeeded;
     var tb = { type: 'long', a: { t: B[n - 20].time, price: B[n - 20].close }, b: { t: B[n - 5].time, price: B[n - 20].close }, sl: B[n - 20].close - 0.001, tp: B[n - 20].close + 0.002, trade: 'tb:1' };
     tb.vis = JSON.parse(JSON.stringify(d1.vis || {})); tb.vis = { m: { a: 1, b: 1, on: true }, h: { a: 1, b: 24, on: false }, d: { a: 1, b: 366, on: false }, w: { a: 1, b: 52, on: false }, mo: { a: 1, b: 12, on: false } }; tb.psc = '#123456';
-    ok('the first time: the newest box set by hand gives the timeframes and look', P._tbSeed([tb]) && C.dvis.tb && C.dvis.tb.h.on === false && C.ddef.tb && C.ddef.tb.psc === '#123456', [C.dvis.tb, C.ddef.tb]);
+    ok('the first time: the newest box set by hand gives the timeframes and look', P._tbSeed([tb]) && C.dvis.pos && C.dvis.pos.h.on === false && C.ddef.pos && C.ddef.pos.psc === '#123456', [C.dvis.pos, C.ddef.pos]);
     var nb = P._tbLook({ type: 'short', a: tb.a, b: tb.b, trade: 'tb:2' });
     ok('a new trade\'s box comes out with them', nb.vis && nb.vis.m.b === 1 && nb.vis.h.on === false && nb.psc === '#123456', nb);
-    ok('...only once (later boxes do not change it)', !P._tbSeed([Object.assign({}, tb, { vis: null })]) && C.dvis.tb.h.on === false);
+    ok('...only once (later boxes do not change it)', !P._tbSeed([Object.assign({}, tb, { vis: null })]) && C.dvis.pos.h.on === false);
     DW.list = [tb]; P._render(); P._visDlg(0); await W(150); dlg = document.querySelector('.stpr-dlgbg');
     var dh = dlg.querySelector('[data-k="vis.d.on"]'); dh.checked = true; dh.dispatchEvent(new Event('input', { bubbles: true })); dh.dispatchEvent(new Event('change', { bubbles: true })); await W(80);
     dlg.querySelector('[data-dok]').click(); await W(150);
-    ok('a box\'s Visibility OK\'d is the next boxes\' (its own, not the Long tool\'s)', C.dvis.tb && C.dvis.tb.d.on === true && !C.dvis.long, C.dvis);
-    ok('a Long drawn by hand is untouched by it', !mk('long').vis);
+    ok('a box\'s Visibility OK\'d is the position tool\'s', C.dvis.pos && C.dvis.pos.d.on === true && !C.dvis.long && !C.dvis.tb, C.dvis);
+    var hl = mk('long'), hs = mk('short');
+    ok('one tool (Nestor, 17 Dec 2026): a Long and a Short drawn by hand come out the same as the trades\' boxes', hl.vis && hl.vis.d.on === true && hs.vis && hs.vis.d.on === true && hl.psc === '#123456' && hs.psc === '#123456', [hl, hs]);
+    ok('...and an old Long setting is read as theirs until moved', (function(){ var sv = C.ddef; C.ddef = { long: { psc: '#abcdef' } }; var x = mk('short').psc; C.ddef = sv; return x === '#abcdef'; })());
     // Undo after a trade's box appeared (it is made outside the undo history) left it out, and it then counted as deleted by hand
     DW.list = []; DW.hist = ['[]']; DW.hpos = 0; var u1 = mk('trend'); DW.list.push(u1); P._commit();
     var box = { type: 'long', a: tb.a, b: tb.b, sl: tb.sl, tp: tb.tp, trade: 'tb:99' }; DW.list.push(box);
