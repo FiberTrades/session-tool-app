@@ -53,6 +53,13 @@
     dlg.querySelector('[data-dok]').click(); await W(150);
     ok('a box\'s Visibility OK\'d is the next boxes\' (its own, not the Long tool\'s)', C.dvis.tb && C.dvis.tb.d.on === true && !C.dvis.long, C.dvis);
     ok('a Long drawn by hand is untouched by it', !mk('long').vis);
+    // Undo after a trade's box appeared (it is made outside the undo history) left it out, and it then counted as deleted by hand
+    DW.list = []; DW.hist = ['[]']; DW.hpos = 0; var u1 = mk('trend'); DW.list.push(u1); P._commit();
+    var box = { type: 'long', a: tb.a, b: tb.b, sl: tb.sl, tp: tb.tp, trade: 'tb:99' }; DW.list.push(box);
+    P._undoRedo(-1);
+    ok('Undo takes back the trend line but keeps the trade\'s box made since', DW.list.length === 1 && DW.list[0].trade === 'tb:99', DW.list.map(function (q) { return q.type + (q.trade || ''); }));
+    P._undoRedo(1);
+    ok('...and Redo brings the line back beside it', DW.list.length === 2 && DW.list.some(function (q) { return q.trade === 'tb:99'; }), DW.list.map(function (q) { return q.type + (q.trade || ''); }));
     DW.list = []; P._render(); C.dvis = {}; P._cfgSave && P._cfgSave();
   } catch (e) { ok('ran without an error', false, String(e && e.stack || e)); }
   return out;
