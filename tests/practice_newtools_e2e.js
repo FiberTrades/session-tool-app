@@ -56,8 +56,8 @@
     var vTop = px(Math.round(vx), 12), vBot = px(Math.round(vx), dm.ph - 6), vAx = px(Math.round(vx), dm.ph + 9);
     ok('it runs the full height, blue, and its time sits on the time axis in its colour', near(vTop, [96, 165, 250], 10) && near(vBot, [96, 165, 250], 10) && near(vAx, [96, 165, 250], 10), [vTop, vBot, vAx]);
     ok('its toolbar: Templates, line colour, text, width, style, Visibility, lock, delete, More', acts() === 'tpl,line,text,width,dash,vis,lock,del,more', acts());
-    var v2 = px(Math.round(P._xOfT(1, v.a.t)), 40, 1);
-    ok('it is on the other chart of EUR/USD too (15m), at the same time', near(v2, [96, 165, 250], 10), v2);
+    var v2 = px(Math.round(P._kxd(1, v).P(v.a).x), 40, 1);
+    ok('it is on the other chart of EUR/USD too (15m), on the candle that holds its time', near(v2, [96, 165, 250], 10), v2);
 
     // 3. horizontal ray: from its point to the right, its price on the scale
     DW.sel = null; P._props(); await pick('hray'); click(X, 120); await W(80);
