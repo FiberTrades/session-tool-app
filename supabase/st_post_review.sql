@@ -103,7 +103,7 @@ begin
                            o.created_at) at time zone v_tz;
         v_now  := now() at time zone v_tz;
         if v_slug = 'pre-session-bias' then
-          v_ok := v_old::date = v_now::date and not (v_old::time < v_sess and v_now::time >= v_sess);
+          v_ok := v_old::date = v_now::date and not (v_old::time - v_sess < interval '5 minutes' and v_now::time - v_sess >= interval '5 minutes');
         elsif v_slug = 'post-session-review' then
           -- 23 Oct 2026: the new post always takes its place. When the earlier one is another day's review, the
           -- new post also takes its moment, so it still counts for that day (and leaves today's review free).

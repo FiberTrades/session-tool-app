@@ -704,7 +704,7 @@ begin
       from channel_messages m
       join sess s on s.user_id = m.sender_id
       where ch_bias is not null and m.channel_id = ch_bias
-        and (m.created_at at time zone s.tz)::time <  s.sess_start
+        and (m.created_at at time zone s.tz)::time - s.sess_start < case when m.created_at >= timestamptz '2026-12-19 00:00+00' then interval '5 minutes' else interval '0' end   -- 5 minutes' grace (19 Dec 2026)
         and (m.created_at at time zone s.tz)::date >= v_start
         and (m.created_at at time zone s.tz)::date <  v_end
       group by m.sender_id
@@ -887,7 +887,7 @@ begin
       from channel_messages m
       join sess s on s.user_id = m.sender_id
       where ch_bias is not null and m.channel_id = ch_bias
-        and (m.created_at at time zone s.tz)::time <  s.sess_start
+        and (m.created_at at time zone s.tz)::time - s.sess_start < case when m.created_at >= timestamptz '2026-12-19 00:00+00' then interval '5 minutes' else interval '0' end   -- 5 minutes' grace (19 Dec 2026)
         and (m.created_at at time zone s.tz)::date >= v_start
         and (m.created_at at time zone s.tz)::date <  v_end
     ),
@@ -959,7 +959,7 @@ begin
       from channel_messages m
       join sess s on s.user_id = m.sender_id
       where ch_bias is not null and m.channel_id = ch_bias
-        and (m.created_at at time zone s.tz)::time <  s.sess_start
+        and (m.created_at at time zone s.tz)::time - s.sess_start < case when m.created_at >= timestamptz '2026-12-19 00:00+00' then interval '5 minutes' else interval '0' end   -- 5 minutes' grace (19 Dec 2026)
         and (m.created_at at time zone s.tz)::date >= v_start
         and (m.created_at at time zone s.tz)::date <  v_end
       order by m.sender_id, (m.created_at at time zone s.tz)::date, m.created_at desc
