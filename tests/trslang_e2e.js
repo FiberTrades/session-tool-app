@@ -123,6 +123,23 @@
     var k14 = ['we moved to be closer to work', 'I move to be free', 'the morning session was good', 'Morning Session', "I'm off Monday", "I'm off today", 'I set up the chart', 'that set up the move', 'nest boxes are on the wall', 'the cat will take the high road', 'on 5 may 20 pips is enough', 'sell in may 25 times'];
     var k14Bad = k14.filter(function (k) { return P(k, 'es').back !== k; });
     check('ordinary English is left alone (moved to be closer, morning session, off Monday, set up the chart, nest boxes)', k14Bad.length === 0, k14Bad.map(function (k) { return [k, P(k, 'es').back]; }));
+    // weekly check-up 19 Dec 2026
+    var d19 = [['naaaah stop looking at the 1m for guidance', 'no, stop looking at the 1m for guidance'], ['yea defo hes a funny guy', 'yes definitely hes a funny guy'],
+      ['talk later about that bec cba to type', "hablamos luego about that because I don't want to type"], ['idc about the payout', "I don't care about the payout"],
+      ['looking forward getting your mate in here', 'looking forward getting your friend in here'], ['as soon as i entered i got a nudge', 'as soon as I entered I got a notice'],
+      ['u gone for anything', 'have you taken any trade'], ['keep an eye on this low!!', 'keep an eye on this minimum!!'], ['7:29 was your stop', '7:29 was your stop loss'],
+      ['stop us doing silly things and fomoing', 'stop us doing silly things and entering trades out of FOMO'], ['i hope your app rinses u', 'I hope your app destroys you'], ['it rinsed me', 'it destroyed me'],
+      ['so is that a one off', 'so is that a one-time thing'], ['be great for us', 'it would be great for us'], ['right ill see u later', "OK, I'll see you later"],
+      ['nice nest probs another tp', 'well done, Nest, probably another TP'], ["also the 26th march '25 was just below", 'also the 26th march 2025 was just below'],
+      ['HTF 50% CONTINUATION BABYYY', 'HTF 50% CONTINUATION vamos'], ['booosh!! like a new man', 'toma!! like a new man']];
+    var d19Bad = d19.filter(function (c) { return P(c[0], 'es').back !== c[1]; }).map(function (c) { return { in: c[0], got: P(c[0], 'es').back, want: c[1] }; });
+    check('19 Dec chat: nah stop, defo, bec, cba, idc, your mate, a nudge, this low, your stop, one off (' + d19.length + ' lines)', d19Bad.length === 0, d19Bad);
+    var k19 = ['no stopping him now', 'I have never seen it this low', 'how did it get this high?', 'we had a baby', 'a one-off payment', 'your stop loss is fine', 'the bus stop is on your right', 'rinse the cup', 'nice nest box', 'we should be great for that'];
+    var k19Bad = k19.filter(function (k) { return P(k, 'es').back !== k; });
+    check('ordinary English is left alone (this low as "so low", a baby, one-off payment, on your right, nest box)', k19Bad.length === 0, k19Bad.map(function (k) { return [k, P(k, 'es').back]; }));
+    var q19 = [['que buena', 'nice one'], ['que buena Nestor', 'nice one Nestor'], ['biennnnn', 'nice'], ['que buena idea', 'que buena idea'], ['muy bien', 'muy bien']];
+    var q19Bad = q19.filter(function (c) { return P(c[0], 'en').back !== c[1]; }).map(function (c) { return [c[0], P(c[0], 'en').back]; });
+    check('"que buena" alone or before a name is "nice one"; "que buena idea" is left to the translator', q19Bad.length === 0, q19Bad);
     var pp = P('2 pips before NFP', 'es');
     check('pips and NFP are kept as typed (not "pepitas", "PFN")', /^2 ZXQ\d+QXZ before ZXQ\d+QXZ$/.test(pp.out), pp.out);
     // whole path with a stand-in translator that hands back what it was sent (and adds a full stop, as Google does)
@@ -151,6 +168,12 @@
     for (var dj = 0, dv = ['nice !', 'nice yep', 'waiting', 'possibly', 'incase', 'how come??', 'wof', 'speak tomorrow x']; dj < dv.length; dj++) d2.push(await window.stTranslateText(dv[dj], 'auto', 'es'));
     check('14 Dec short replies: nice !, waiting, possibly, incase, how come??, wof, speak tomorrow x',
       d2.join('|') === 'qué bien !|sí, qué bien|esperando|posiblemente|por si acaso|¿por qué?|uf|hablamos mañana x', d2);
+    var d3 = [];
+    for (var dk = 0, du = ['ik', 'I know', 'defo', 'fuck me', 'stop', 'fair play', 'oh well', 'yep true', 'yea your right', 'moring', 'looking good', 'sounds like a plan', 'oooh nice', 'WELL WELL WELL', 'Yooo', 'haha']; dk < du.length; dk++) d3.push(await window.stTranslateText(du[dk], 'auto', 'es'));
+    check('19 Dec short replies: ik, defo, fuck me, stop, fair play, oh well, yea your right, moring, looking good, haha',
+      d3.join('|') === 'lo sé|lo sé|seguro|joder|para|bien hecho|bueno, en fin|sí, cierto|sí, tienes razón|buenos días|tiene buena pinta|me parece bien|oh, qué bien|vaya, vaya, vaya|ey|jaja', d3);
+    var n1 = await window.stTranslateText('cuando hago negocios; hacer negocios', 'en', 'es');
+    check('"when I trade" is "cuando opero", not "hago negocios"', n1 === 'cuando opero; operar.', n1);
     var g1 = await window.stTranslateText('el 50% de una gama 15m y veo los oficios; la gama', 'en', 'es');
     check('a range is "rango", not "gama"; "the trades" not "los oficios"', g1 === 'el 50% de un rango 15m y veo las operaciones; el rango.', g1);
     var o1 = await window.stTranslateText('solo 8 intercambios, un intercambio increíble y los intercambios; estás intercambiando puntos', 'en', 'es');
