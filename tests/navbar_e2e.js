@@ -24,6 +24,12 @@
       ok('computer, wide: icons the size of the bell, icon and word centred in every tab (22 Dec 2026)', row.classList.contains('tabs-tight') || off.every(function (o) { return (o.vault || o.w === parseFloat(getComputedStyle(bellIc).width) || o.w === 20) && o.x < 1 && o.y <= 1 && o.ly < 0.6; }), off);
       ok('computer: the tab row in the page with its labels', getComputedStyle(row).position !== 'fixed' && vis().every(function (t) { var l = t.querySelector('span[data-i18n]'); return l && l.offsetWidth > 0; }), getComputedStyle(row).position);
       ok('computer: the session in full ("London 8AM-10AM"), not the phone\'s short form', full && full.offsetWidth > 0 && (!shortS || shortS.offsetWidth === 0), sess.innerText);
+      var hid = [].filter.call(row.querySelectorAll('.tab'), function (t) { return t.style.display === 'none'; }); hid.forEach(function (t) { t.style.display = ''; });
+      window.setLanguage('es'); row.style.width = '1300px'; window.dispatchEvent(new Event('resize')); await W(400);
+      var es = vis().map(function (t) { var s = t.querySelector('svg'), T = t.getBoundingClientRect(), S = s.getBoundingClientRect(), L = t.querySelector('span[data-i18n]').getBoundingClientRect(); return [t.textContent.slice(2), S.width, Math.round((S.left - T.left) * 10) / 10, Math.round((T.right - L.right) * 10) / 10]; });
+      ok('Spanish, 8 tabs in a 1300px row: every icon shown, nothing cut', innerWidth <= 820 || (es.length >= 7 && es.every(function (e) { return e[1] >= 17 && e[2] >= 3 && e[3] >= 3; })), [row.className, es]);
+      window.setLanguage('en'); await W(400); ok('English at the same width: full size', !row.classList.contains('tabs-snug') && !row.classList.contains('tabs-tight'), row.className);
+      row.style.width = ''; hid.forEach(function (t) { t.style.display = 'none'; }); window.dispatchEvent(new Event('resize')); await W(200);
       return out;
     }
     // symbol / session / date / time: ONE row under the tab icons, small, tight, nothing cut (25 Oct 2026)
