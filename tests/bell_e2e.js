@@ -41,6 +41,15 @@
     tv.hidden = true; await W(200); ok('the TV open (its button gone): the bell takes the right end', Math.abs(btn.getBoundingClientRect().right - 4 - $('.brand-row').getBoundingClientRect().right) < 1.5, btn.getBoundingClientRect().right); tv.hidden = false;
     btn.click(); await W(300);
     var pop = $('#nb-pop'), rs = function () { return [].slice.call(pop.querySelectorAll('.nb-row')); };
+    var gap = function () { return pop.getBoundingClientRect().top - btn.getBoundingClientRect().bottom; }, g0 = gap(), t0 = pop.getBoundingClientRect().top, tall = document.createElement('div');
+    tall.style.height = '3000px'; document.body.appendChild(tall); window.scrollTo(0, 400); await W(300);
+    ok('scrolling the page: the box goes up with the bell', Math.abs(g0 - 8) < 1.5 && Math.abs(gap() - g0) < 1.5 && Math.abs(t0 - pop.getBoundingClientRect().top - 400) < 2, [g0, gap(), t0, pop.getBoundingClientRect().top]);
+    window.dispatchEvent(new Event('resize')); await W(100); ok('and a resize while scrolled leaves it there', Math.abs(gap() - g0) < 1.5, gap());
+    window.scrollTo(0, 0); tall.remove(); await W(200);
+    var bg = $('#nb-bg'), bs = getComputedStyle(bg), ms = getComputedStyle($('#settings-modal-bg')), br = bg.getBoundingClientRect();
+    ok('the app behind dims and blurs as behind Settings', !bg.hidden && bs.backgroundColor === ms.backgroundColor && bs.backdropFilter === ms.backdropFilter && br.width >= document.documentElement.clientWidth && document.elementFromPoint(5, innerHeight - 5) === bg, [bs.backgroundColor, bs.backdropFilter]);
+    var wh = function (el) { var e = new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }); el.dispatchEvent(e); return e.defaultPrevented; };
+    ok('the page holds still, the list still scrolls', wh(bg) && wh(pop.querySelector('.nb-head')) && !wh(pop.querySelector('.nb-row')));
     ok('the list: newest first, 40 of them, days as headings', rs().length === 40 && /Target hit/.test(rs()[0].textContent) && pop.querySelector('.nb-day').textContent.length > 3 && pop.querySelectorAll('.nb-day').length >= 3, [rs().length, pop.querySelectorAll('.nb-day').length]);
     ok('opening it reads them: the count goes, the 3 new keep a dot', n.hidden && updates[0] === 3 && pop.querySelectorAll('.nb-row.new').length === 3, [updates, pop.querySelectorAll('.nb-row.new').length]);
     ok('words from outside stay words (no HTML)', !pop.querySelector('.nb-t b b') && /<b>x<\/b>/.test(rs()[1].textContent), rs()[1].innerHTML.slice(-200));
@@ -70,6 +79,7 @@
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await W(100);
     btn.click(); await W(200); ok('opened again: nothing marked new', !pop.querySelector('.nb-row.new'));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); ok('Esc closes it', pop.hidden);
+    btn.click(); await W(100); bg.click(); ok('a press on the dimmed app closes both', pop.hidden && bg.hidden);
     btn.click(); await W(100); document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); ok('a press outside closes it', pop.hidden);
     add(0, 'trade', 'New one', {}); await window.__stBell.load(); ok('one more arrives: 1', n.textContent === '1' && !n.hidden, n.textContent);
     document.body.classList.add('mentor-viewing'); ok("a mentor's view has no bell", getComputedStyle(btn).display === 'none'); document.body.classList.remove('mentor-viewing');

@@ -648,7 +648,11 @@ try{if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacInt
     .brand-row > .plan-badge { flex: none; padding-left: 9px; padding-right: 9px; letter-spacing: 0.08em; }
     .brand-row > .bb-fold-btn { flex: none; }
   }
-  .nb-pop { position: fixed; z-index: 3000; width: 390px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; background: var(--bg-elev); border: 1px solid var(--border-2); border-radius: var(--radius-card); box-shadow: var(--shadow-float); overflow: hidden; font-family: 'Inter', system-ui, sans-serif; color: var(--text); }
+  /* The app behind it dims and blurs as it does behind Settings (.modal-bg), and holds still (22 Dec 2026, Nestor). */
+  .nb-bg { position: fixed; inset: 0; z-index: 2999; background: rgba(8,8,8,0.66); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); touch-action: none; }
+  .nb-bg[hidden] { display: none; }
+  .nb-fil { touch-action: pan-x; }
+  .nb-pop { position: absolute; z-index: 3000; width: 390px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; background: var(--bg-elev); border: 1px solid var(--border-2); border-radius: var(--radius-card); box-shadow: var(--shadow-float); overflow: hidden; font-family: 'Inter', system-ui, sans-serif; color: var(--text); }
   .nb-pop[hidden] { display: none; }
   .nb-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 10px 0 18px; font-size: 17px; font-weight: 700; }
   .nb-x { width: 36px; height: 32px; padding: 0; background: transparent; border: 0; color: var(--text-dim); font-size: 20px; line-height: 1; cursor: pointer; }
@@ -31010,7 +31014,7 @@ try {
       trade: '<path d="M4 17l5-6 4 3 7-8"/><path d="M15 6h5v5"/>', nudge: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.8v5"/><path d="M12 16v.2"/>',
       news: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>', alert: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.8M4 5.5L6.8 3M20 5.5L17.2 3"/>',
       cloud: '<path d="M7.5 18.5h9.3a4 4 0 0 0 .6-7.95A5.8 5.8 0 0 0 6.3 9.6a4.5 4.5 0 0 0 1.2 8.9z"/>', weekly: '<path d="M5 20V11M12 20V4M19 20v-6"/>' };
-    let rows = [], unread = 0, more = false, pop = null, uid = null, chan = null, at = 0, busy = false, retry = 0, fresh = {}, fil = '', seq = 0, view = 'n';   // view: n the notifications, w What's new
+    let rows = [], unread = 0, more = false, pop = null, uid = null, chan = null, at = 0, busy = false, retry = 0, fresh = {}, fil = '', seq = 0, bg = null, view = 'n';   // view: n the notifications, w What's new
     // the filter buttons (Nestor, 22 Dec 2026, after Spotify's What's New)
     const FIL = [['', 'All', 'Todo'], ['trade', 'Trades', 'Operaciones'], ['nudge', 'Nudges', 'Avisos'], ['alert', 'Alerts', 'Alertas'], ['news', 'News', 'Noticias']];
     const only = x => fil ? x.eq('kind', fil) : x;
@@ -31076,18 +31080,24 @@ try {
         : '<div class="nb-none">' + T('Nothing here yet. Trade alerts, nudges, price alerts and your weekly summary are kept here for 30 days.', 'Aún no hay nada. Las alertas de operaciones, avisos, alertas de precio y tu resumen semanal se guardan aquí 30 días.') + '</div>';
       list.scrollTop = top;
     }
+    /* On the page, not on the screen (22 Dec 2026, Nestor: "make sure the notifications box doesnt move down as i scroll"): it scrolls away with the bell. */
     function place() {
       if (!isOpen()) return;
-      const b = btn.getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight, phone = w <= 560, y = Math.max(8, Math.min(b.bottom + 8, h - 240));
-      pop.style.width = phone ? (w - 24) + 'px' : ''; pop.style.top = y + 'px';
-      pop.style.left = (phone ? 12 : Math.max(12, Math.min(Math.max(b.right, btn.parentElement.getBoundingClientRect().right), w - 12) - pop.offsetWidth)) + 'px';
-      pop.style.maxHeight = Math.min(phone ? 9999 : 620, h - y - 12) + 'px';
+      pop.style.top = pop.style.left = '0px';
+      const o = pop.getBoundingClientRect(), b = btn.getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight, phone = w <= 560, y = b.bottom + 8;
+      pop.style.width = phone ? (w - 24) + 'px' : ''; pop.style.top = (y - o.top) + 'px';
+      pop.style.left = ((phone ? 12 : Math.max(12, Math.min(Math.max(b.right, btn.parentElement.getBoundingClientRect().right), w - 12) - pop.offsetWidth)) - o.left) + 'px';
+      pop.style.maxHeight = Math.max(160, Math.min(phone ? 9999 : 620, h - Math.max(8, y) - 12)) + 'px';
     }
     function open() {
       if (!pop) {
         pop = document.createElement('div'); pop.className = 'nb-pop'; pop.id = 'nb-pop'; pop.setAttribute('role', 'dialog');
         pop.innerHTML = '<div class="nb-head"><div class="nb-tabs" role="tablist"></div><button type="button" class="nb-x">×</button></div><div class="nb-fil"></div><div class="nb-list"></div>';
-        document.body.appendChild(pop);
+        bg = document.createElement('div'); bg.className = 'nb-bg'; bg.id = 'nb-bg';
+        document.body.appendChild(bg); document.body.appendChild(pop);
+        bg.addEventListener('click', () => close());   // on the click, not the press: a tap must not land on what is under it
+        const hold = e => { const l = e.target.closest('.nb-list'); if (l ? l.scrollHeight <= l.clientHeight : !e.target.closest('.nb-fil')) { if (e.cancelable) e.preventDefault(); } };
+        [bg, pop].forEach(x => ['wheel', 'touchmove'].forEach(k => x.addEventListener(k, hold, { passive: false })));
         pop.addEventListener('click', e => {
           const t = e.target; if (t.closest('.nb-x')) { close(true); return; }
           const vb = t.closest('[data-nbv]'); if (vb) { view = vb.getAttribute('data-nbv'); paint(); const nv = pop.querySelector('[data-nbv="' + view + '"]'); if (nv) nv.focus({ preventScroll: true }); place(); return; }
@@ -31096,10 +31106,10 @@ try {
           const r = t.closest('[data-nb]'), x = r && rows.filter(y => String(y.id) === r.getAttribute('data-nb'))[0]; if (x) { close(); go(x); }
         });
       }
-      pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); fresh = {}; view = !unread && wnOn() ? 'w' : 'n'; pop.querySelector('.nb-list').innerHTML = ''; seeAll(); paint(); pop.querySelector('.nb-list').scrollTop = 0; place();
+      pop.hidden = bg.hidden = false; btn.setAttribute('aria-expanded', 'true'); fresh = {}; view = !unread && wnOn() ? 'w' : 'n'; pop.querySelector('.nb-list').innerHTML = ''; seeAll(); paint(); pop.querySelector('.nb-list').scrollTop = 0; place();
       if (Date.now() - at > 5000) load();
     }
-    function close(back) { if (!isOpen()) return; pop.hidden = true; fresh = {}; if (fil) { fil = ''; rows = []; seq++; busy = false; at = 0; load(); } btn.setAttribute('aria-expanded', 'false'); if (back) btn.focus({ preventScroll: true }); }
+    function close(back) { if (!isOpen()) return; pop.hidden = bg.hidden = true; fresh = {}; if (fil) { fil = ''; rows = []; seq++; busy = false; at = 0; load(); } btn.setAttribute('aria-expanded', 'false'); if (back) btn.focus({ preventScroll: true }); }
     const tab = pg => { const b = document.querySelector('.tab[data-page="' + pg + '"]'); if (b) b.click(); };
     const chart = sym => { const lc = window.__stLC; if (sym && lc && lc.open && (!window.__stLcAllowed || window.__stLcAllowed())) { lc.open({ sym: sym }); return true; } return false; };
     const into = id => setTimeout(() => { const e = document.getElementById(id); if (e) e.scrollIntoView({ block: 'start' }); }, 120);
@@ -31128,9 +31138,9 @@ try {
       if (u !== uid) { uid = u; rows = []; unread = 0; close(); badge(); if (chan && window.__stSB) { try { window.__stSB.removeChannel(chan); } catch (e) {} chan = null; } if (u) { load(); listen(); } }
     }
     btn.addEventListener('click', e => { e.stopPropagation(); if (isOpen()) close(); else open(); });
-    document.addEventListener('pointerdown', e => { if (isOpen() && !pop.contains(e.target) && !btn.contains(e.target)) close(); }, true);
+    document.addEventListener('pointerdown', e => { if (isOpen() && !pop.contains(e.target) && !btn.contains(e.target) && e.target !== bg) close(); }, true);
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { e.stopPropagation(); close(true); } }, true);
-    window.addEventListener('resize', place); window.addEventListener('scroll', e => { if (isOpen() && !pop.contains(e.target)) place(); }, { passive: true, capture: true });
+    window.addEventListener('resize', place);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && uid && Date.now() - at > 30000) load(); });
     setInterval(tick, 2000);
     window.__stBell = { load: load, tick: tick, open: open, close: close, _go: go, _n: () => unread };
