@@ -19,6 +19,9 @@
     var phone = innerWidth <= 820;
     var sess = document.getElementById('meta-session'), full = sess.querySelector('.ms-full'), shortS = sess.querySelector('.ms-short');
     if (!phone) {
+      var bellIc = document.querySelector('#nb-btn svg'), off = vis().map(function (t) { var T = t.getBoundingClientRect(), s = t.querySelector('svg'), S = s.getBoundingClientRect(), L = t.querySelector('span[data-i18n]').getBoundingClientRect();
+        return { w: S.width, vault: t.classList.contains('tab-vault'), x: Math.abs((S.left + L.right) / 2 - (T.left + T.right) / 2), y: Math.abs((S.top + S.bottom) / 2 - (T.top + T.bottom) / 2), ly: Math.abs((L.top + L.bottom) / 2 - (T.top + T.bottom) / 2) }; });
+      ok('computer, wide: icons the size of the bell, icon and word centred in every tab (22 Dec 2026)', row.classList.contains('tabs-tight') || off.every(function (o) { return (o.vault || o.w === parseFloat(getComputedStyle(bellIc).width) || o.w === 20) && o.x < 1 && o.y <= 1 && o.ly < 0.6; }), off);
       ok('computer: the tab row in the page with its labels', getComputedStyle(row).position !== 'fixed' && vis().every(function (t) { var l = t.querySelector('span[data-i18n]'); return l && l.offsetWidth > 0; }), getComputedStyle(row).position);
       ok('computer: the session in full ("London 8AM-10AM"), not the phone\'s short form', full && full.offsetWidth > 0 && (!shortS || shortS.offsetWidth === 0), sess.innerText);
       return out;
