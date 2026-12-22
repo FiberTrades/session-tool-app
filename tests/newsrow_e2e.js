@@ -103,18 +103,19 @@
     P._newsCardBody(p, { e: r4[0], list: r4, ccy: 'USD', x: pw() * 0.5, y: ph() - 20, r: 11 }, pw());
     check('...two at the same time: one time, in the header, as before', !p.card.querySelector('.strp-nc-tm') && /\d\d:\d\d/.test(p.card.querySelector('.strp-nc-when').textContent), p.card.querySelector('.strp-nc-when').textContent);
     p.card.style.display = 'none'; if (p.ncArr) p.ncArr.style.display = 'none';
-    // the session boxes' names: under the legend, as the weekday names (no higher than max(60, the legend's bottom + 10), under the names when they show)
+    // the session boxes' names stay on their box and leave the chart with its top, never held under the weekday names (22 Dec 2026: "moving as a scroll down the chart"); one that would sit on the legend is left out
     var ps = p.series.priceScale(), m0 = ps.options().scaleMargins; ps.applyOptions({ scaleMargins: { top: 0, bottom: 0.25 } }); await W(400);
     var calls = [], fT = CanvasRenderingContext2D.prototype.fillText, sR = CanvasRenderingContext2D.prototype.strokeRect, box = null;
     CanvasRenderingContext2D.prototype.strokeRect = function (x, y, w, h) { box = { t: y, b: y + h }; return sR.apply(this, arguments); };   // a session's box, drawn just before its name
-    CanvasRenderingContext2D.prototype.fillText = function (t, x, y) { calls.push({ t: String(t), y: y, f: this.font, b: this.textBaseline, box: box }); return fT.apply(this, arguments); };
+    CanvasRenderingContext2D.prototype.fillText = function (t, x, y) { calls.push({ t: String(t), x: x, w: this.measureText(String(t)).width, al: this.textAlign, y: y, f: this.font, b: this.textBaseline, box: box }); return fT.apply(this, arguments); };
     try { P._drawOv(0); } finally { CanvasRenderingContext2D.prototype.fillText = fT; CanvasRenderingContext2D.prototype.strokeRect = sR; }
     ps.applyOptions({ scaleMargins: m0 }); await W(200);
-    var o2 = er(), lb = 0; Array.prototype.forEach.call(el.querySelectorAll('.stpr-tl > *, :scope > .stpr-ptfw'), function (e) { if (!e.offsetWidth) return; var r = e.getBoundingClientRect(); if (r.height && r.bottom - o2.top > lb) lb = r.bottom - o2.top; });
+    var o2 = er(), lb = 0, lr = 0; Array.prototype.forEach.call(el.querySelectorAll('.stpr-tl > *, :scope > .stpr-ptfw'), function (e) { if (!e.offsetWidth) return; var r = e.getBoundingClientRect(); if (r.height && r.bottom - o2.top > lb) lb = r.bottom - o2.top; if (r.height && r.right - o2.left > lr) lr = r.right - o2.left; });
     var days = calls.filter(function (c) { return /^(SUNDAY|MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUN|MON|TUE|WED|THU|FRI|SAT)$/.test(c.t); });
     var floor = Math.max(60, Math.round(lb + 10)) + (days.length ? 15 : 0), ses = calls.filter(function (c) { return /^(Asia|London|New York)\b/.test(c.t) && c.b === 'bottom'; });
-    var tops = ses.map(function (c) { return [c.t, Math.round(c.y - (parseFloat(c.f) || 10))]; }), inBox = ses.every(function (c) { return !c.box || (c.box.b >= -1.5 && (c.y - (parseFloat(c.f) || 10) < floor + 0.5 || Math.abs(c.y - (c.box.t - 3)) < 1.1)); });   // above its box, or (no room there) on the first line under the legend; none for a box off the top
-    check('the session boxes\' names start under the legend (and the weekday names): none over the O H L C line', ses.length >= 1 && tops.every(function (t) { return t[1] >= floor - 0.5; }) && inBox && days.every(function (d) { return d.y >= floor - 15 - 0.5; }), { floor: floor, legend: Math.round(lb), tops: tops, inBox: inBox, boxes: ses.map(function (c) { return c.box && [Math.round(c.box.t), Math.round(c.box.b), Math.round(c.y)]; }), days: days.length });
+    var tops = ses.map(function (c) { return [c.t, Math.round(c.y - (parseFloat(c.f) || 10))]; }), onBox = ses.every(function (c) { return !c.box || Math.abs(c.y - (c.box.t - 3)) < 1.1; });
+    var onLeg = ses.filter(function (c) { var x0 = c.al === 'left' ? c.x : (c.al === 'right' ? c.x - c.w : c.x - c.w / 2); return c.y - (parseFloat(c.f) || 10) < lb - 0.5 && x0 < lr - 0.5; });
+    check('the session boxes\' names sit on their own box, and none over the O H L C line', ses.length >= 1 && onBox && !onLeg.length && days.every(function (d) { return d.y >= floor - 15 - 0.5; }), { floor: floor, legend: Math.round(lb), tops: tops, onBox: onBox, boxes: ses.map(function (c) { return c.box && [Math.round(c.box.t), Math.round(c.box.b), Math.round(c.y)]; }), days: days.length });
     // Live: the rest of today's releases show before they come out (30 Oct 2026: "i need at least the days news on the chart"); tomorrow's don't
     var nowS = P._s().now; P._news([{ at: iso(nowS + 120), currency: 'EUR', title: 'German Prelim GDP q/q', impact: 'Medium', forecast: '0.1%', previous: '0.2%', actual: '' },
       { at: iso(nowS + 2 * 86400), currency: 'USD', title: 'Tomorrow NFP', impact: 'High', forecast: '', previous: '', actual: '' }]);

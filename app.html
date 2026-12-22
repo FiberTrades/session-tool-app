@@ -49051,8 +49051,10 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
     function bbPost(msg) {
       try { if (bbFloaterIframe && bbFloaterIframe.contentWindow) bbFloaterIframe.contentWindow.postMessage(JSON.stringify(msg), '*'); } catch (_) {}
     }
-    function bbApplySound() {
+    function bbApplySound(tapped) {
       if (!_bbWantSound) return;
+      // Before the page's first tap the browser may pause a video that is unmuted by script: wait for the tap (armed at open).
+      if (!tapped && navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
       bbPost({ event: 'command', func: 'unMute', args: [] });
       bbPost({ event: 'command', func: 'setVolume', args: [100] });
     }
@@ -49065,7 +49067,7 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
       _bbSoundArmed = true;
       var h = function () {
         _bbSoundArmed = false;
-        try { bbApplySound(); } catch (e) {}
+        try { bbApplySound(true); } catch (e) {}
         document.removeEventListener('pointerdown', h, true);
         document.removeEventListener('touchstart', h, true);
         document.removeEventListener('click', h, true);
@@ -49074,10 +49076,43 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
       document.addEventListener('touchstart', h, true);
       document.addEventListener('click', h, true);
     }
+    /* Always live (Nestor, 22 Dec 2026: the TV was playing 9 h 58 min behind). The embed keeps its place through a pause, a sleeping PC
+       or a dropped connection and carries on from there. The player reports its place about 4 times a second: over a minute behind the
+       live edge while playing, it is sent back to live; if two tries don't do it, the player is loaded again (at most every 10 min).
+       A pause is left alone, and catches up when it plays again. Self-contained: the pop-out window runs its own copy of this code. */
+    function bbKeepLive(ifr, onEnd) {
+      if (ifr.__bbKL) return; ifr.__bbKL = 1;   // the calendar's setup runs again and again: one watcher per player
+      var FAR = 60, st = { ps: 1, n: 0, at: 0, rl: 0, end: 0, base: null };
+      function post(m) { try { ifr.contentWindow.postMessage(JSON.stringify(m), '*'); } catch (e) {} }
+      ifr.addEventListener('load', function () {
+        if (!/youtube(-nocookie)?\.com/.test(ifr.src || '')) return;
+        st.ps = 1; st.n = 0; st.base = null;
+        [300, 900, 1800, 4000].forEach(function (t) { setTimeout(function () { post({ event: 'listening', id: 1, channel: 'widget' }); }, t); });
+      });
+      window.addEventListener('message', function (e) {
+        if (e.source !== ifr.contentWindow || !/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin)) return;
+        var d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (x) { return; }
+        var i = d && d.info; if (!i || typeof i !== 'object') return;
+        var now = Date.now(), p = i.progressState;
+        if (typeof i.playerState === 'number') st.ps = i.playerState;
+        if (st.ps === 0 && onEnd && now - st.end > 300000) { st.end = now; onEnd(); }   // the broadcast ended: look for the new one
+        if (!p || (st.ps !== 1 && st.ps !== 3) || !(p.seekableEnd > 0)) return;
+        var edge = Math.max(p.seekableEnd, p.duration || 0) - p.current;
+        // The frame's own broadcast time against this PC's clock, measured from the smallest gap seen (a wrong clock doesn't matter).
+        var age = p.ingestionTime > 0 ? now / 1000 - p.ingestionTime : null;
+        if (age !== null && (st.base === null || age < st.base || (st.n >= 2 && edge <= FAR))) st.base = age;
+        if (Math.max(edge, age === null ? 0 : age - st.base) <= FAR) { st.n = 0; return; }
+        if (now - st.at < 8000) return;   // give the last try time to land
+        st.at = now;
+        if (st.n < 2) { st.n++; post({ event: 'command', func: 'seekTo', args: [Math.max(p.seekableEnd, p.duration || 0) + 1e6, true] }); }
+        else if (now - st.rl > 600000) { st.rl = now; st.n = 0; st.base = null; ifr.src = ifr.src; }
+      });
+    }
     if (bbFloaterIframe) {
+      bbKeepLive(bbFloaterIframe, () => resolveBloombergLiveId(true));
       bbFloaterIframe.addEventListener('load', () => {
         // Ignore the about:blank load on close; only act on the live stream.
-        if (!/youtube\.com/.test(bbFloaterIframe.src || '')) return;
+        if (!/youtube(-nocookie)?\.com/.test(bbFloaterIframe.src || '')) return;   // (22 Dec: said youtube.com only, so since the move to nocookie the app never heard the player)
         // Re-register for events and restore sound. The player is not ready the instant it loads,
         // so re-send a few times. _bbRestoring shields the saved preference from the initial
         // muted=1 state the embed always starts in.
@@ -49094,6 +49129,7 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
         let dd; try { dd = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (_) { return; }
         if (!dd || dd.event !== 'infoDelivery' || !dd.info || typeof dd.info.muted !== 'boolean') return;
         if (_bbRestoring) return; // ignore the initial muted state while we restore
+        if (dd.info.muted && window.__bbPopMute) return;   // our own mute while the pop-out plays: not the trader's choice
         /* Muted without the trader touching the player: YouTube's live player restarts itself after a stream hiccup and comes back
            muted (the embed's mute=1). Put the sound back and keep the saved choice (Nestor, 30 Nov 2026: "muting itself from time to
            time"). A real mute is a click or key inside the player, which moves focus into it first. */
@@ -49161,12 +49197,12 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
     var _bbMutedForPopout = false;
     function bbHandOverToPopout() {
       if (!bbFloater || bbFloater.hidden) return;   // nothing playing here to hand over
-      _bbMutedForPopout = true;
+      _bbMutedForPopout = window.__bbPopMute = true;
       try { bbPost({ event: 'command', func: 'mute', args: [] }); } catch (e) {}
     }
     function bbTakeBackFromPopout() {
       if (!_bbMutedForPopout) return;
-      _bbMutedForPopout = false;
+      _bbMutedForPopout = window.__bbPopMute = false;
       /* Only if the trader had sound on to begin with - bbApplySound is the one place that
          knows, and it does nothing when they did not. */
       try { bbApplySound(); } catch (e) {}
@@ -49378,6 +49414,7 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
     <iframe src="${bbBuildUrl()}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
     <div class="link-mask"></div>
   </div>
+  <script>(${bbKeepLive})(document.querySelector('iframe'));<\/script>
 </body>
 </html>`;
       _bloombergWin.document.open();
@@ -97090,9 +97127,9 @@ window.__stAZ = (function () {
   // where the weekday names go: at the top of the chart, or in the platform just under the chart's legend - its name, chips and O H L C
   // (Nestor, 27 Oct 2026: they sat on the legend's line; he drew them about 60 px down). Measured at most every 0.8 s per chart.
   function dayY(p){ if (!PL.on || !p || !p.el) return 6; var now = Date.now(); if (p._dyT && now - p._dyT < 800) return p._dy;
-    var top = p.el.getBoundingClientRect().top, b = 0;
-    Array.prototype.forEach.call(p.el.querySelectorAll('.stpr-tl > *, :scope > .stpr-ptfw'), function(e){ if (!e.offsetWidth) return; var r = e.getBoundingClientRect(); if (r.height && r.bottom - top > b) b = r.bottom - top; });
-    p._dyT = now; return (p._dy = Math.max(60, Math.round(b + 10))); }
+    var pr0 = p.el.getBoundingClientRect(), top = pr0.top, b = 0, rt = 0;
+    Array.prototype.forEach.call(p.el.querySelectorAll('.stpr-tl > *, :scope > .stpr-ptfw'), function(e){ if (!e.offsetWidth) return; var r = e.getBoundingClientRect(); if (r.height && r.bottom - top > b) b = r.bottom - top; if (r.height && r.right - pr0.left > rt) rt = r.right - pr0.left; });
+    p._dyT = now; p._dyB = b; p._dyR = rt; return (p._dy = Math.max(60, Math.round(b + 10))); }
   function drawMini0(p, g, dm){
     p._mz = null; if (!visOK(ms(p).vis, p.tf)) return;
     var M = miniCalc(p); if (!M) return; var o = ms(p), lt = lightBg(), pw = dm.pw, ph = dm.ph, tf = p.tf, n = M.n;
@@ -97111,10 +97148,9 @@ window.__stAZ = (function () {
       g.font = "11px 'AppNum','DM Mono',monospace"; g.fillStyle = ink(lt ? 1 : 0.7); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('Q' + qq.q, x + 4, qY); });   // beside its line, nothing behind it (28 Oct 2026)
     g.setLineDash([]); g.font = "10px 'AppNum','DM Mono',monospace";
     // (Saturday and Sunday too, where the market trades then - Nestor, 18 Oct 2026, on Bitcoin: "where are the names of saturday and sunday")
-    var dnOn = false;   // a weekday name on the chart (the sessions' names go under them)
     if (miniOn('days') && tf <= 60) { var DN = es() ? (o.abbr ? ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'] : ['DOMINGO', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO']) : (o.abbr ? ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] : ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']);
       g.font = "11px 'AppNum','DM Mono',monospace"; g.fillStyle = o.dayCol ? (function(){ var pc = parseC(o.dayCol); return hexA(pc.h, pc.a); })() : ink(lt ? 1 : 0.55); g.textAlign = 'center'; g.textBaseline = 'top';
-      var dY = dayY(p); M.days.forEach(function(dd){ var x = X(dd.i); if (x != null && x > -60 && x < pw + 60) { g.fillText(DN[dd.wd], x, dY); dnOn = true; } }); g.font = "10px 'AppNum','DM Mono',monospace"; }
+      var dY = dayY(p); M.days.forEach(function(dd){ var x = X(dd.i); if (x != null && x > -60 && x < pw + 60) g.fillText(DN[dd.wd], x, dY); }); g.font = "10px 'AppNum','DM Mono',monospace"; }
     // opening gaps
     if (miniOn('gaps')) M.gaps.forEach(function(gg){ shade(p, g, gg.i - 1, gg.i, gg.top, gg.bot, gg.bull ? o.gUp : o.gDn); });
     // the sessions: filled out to their full length the moment they start (Pre-fill), or to now
@@ -97132,10 +97168,12 @@ window.__stAZ = (function () {
       var lx = o.sesPos === 'L' ? xa + (xb - xa) * 0.04 : (o.sesPos === 'R' ? xb - (xb - xa) * 0.04 : (xa + xb) / 2);
       g.font = (LSZ[o.sesSize] || 10) + "px 'AppNum','DM Mono',monospace";
       g.fillStyle = o.sesOvr ? sesCol(o.sesInk, 1) : (function(){ var pc = parseC(s.col); return (pc.h === '#555555' && !lt) ? 'rgba(200,198,210,0.9)' : pc.h; })(); g.textAlign = o.sesPos === 'L' ? 'left' : (o.sesPos === 'R' ? 'right' : 'center'); g.textBaseline = 'bottom';
-      // never over the chart's legend (Nestor, 29 Oct 2026, a phone on its side: "London" sat on the O H L C line): no higher than the weekday
-      // names' line (dayY), under it when they show, as close to its box as that allows; a box off the top of the chart has none
-      var lfs = LSZ[o.sesSize] || 10, lfl = dayY(p) + (dnOn ? 15 : 0) + lfs, ly = Math.max(ya - 3, lfl);
-      if (yb >= 0) g.fillText(String(s.name || '') + (o.sesNum ? (s.name ? '   ' : '') + miniDist(ss.hi - ss.lo) : ''), lx, ly); g.font = "10px 'AppNum','DM Mono',monospace"; });
+      // On its box, always: it leaves the chart with the box's top (Nestor, 22 Dec 2026: "all the session names and pips are moving as a scroll
+      // down the chart" - from 29 Oct a box whose top was off the chart had its name held under the weekday names). Only one that would sit on
+      // the chart's legend (29 Oct, a phone on its side: "London" on the O H L C line) is left out while it is there.
+      var lfs = LSZ[o.sesSize] || 10, ly = ya - 3, ltx = String(s.name || '') + (o.sesNum ? (s.name ? '   ' : '') + miniDist(ss.hi - ss.lo) : ''), ltw = g.measureText(ltx).width;
+      dayY(p); var lx0 = o.sesPos === 'L' ? lx : (o.sesPos === 'R' ? lx - ltw : lx - ltw / 2);
+      if (ly > 0 && !(PL.on && ly - lfs < (p._dyB || 0) && lx0 < (p._dyR || 0))) g.fillText(ltx, lx, ly); g.font = "10px 'AppNum','DM Mono',monospace"; });
     // the range zone, ext candles past now (or past its end)
     var z = M.zone; if (miniOn('zone') && z) { var R = z.top - z.bot, xa = X(z.i0), xb = X((z.end != null ? z.end : n - 1) + (+o.ext || 0)), mid = (z.top + z.bot) / 2;
       if (xa != null && xb != null && R > 0) { var y0 = Y(z.top), y1 = Y(z.bot); p._mz = { x0: xa, x1: xb, y0: Math.min(y0, y1), y1: Math.max(y0, y1), tA: p.bars[z.i0].time };
