@@ -110,7 +110,7 @@
     var pb0 = P._paneBars(0), l15 = pb0.data[pb0.real - 1];
     check('the 15-minute chart\'s forming candle is built from those minutes', l15 && l15.time === P._keyOf(15, last.time) && Math.abs(l15.close - last.close) < 1e-9, [l15, last.time]);
     var lvst = document.getElementById('stpr-lvst');
-    check('the EUR/USD EA is on the relay (the app joined it too): the bar says "Live · every tick"', LN.relay().joined && st.ea && st.ea.rl && /Live · every tick/.test(lvst.textContent) && lvst.classList.contains('on'), [LN.relay(), st.ea, lvst.textContent]);
+    check('the EUR/USD EA is on the relay (the app joined it too): the bar says just "Live"', LN.relay().joined && st.ea && st.ea.rl && /^\s*Live(?! · (2|every))/.test(lvst.textContent) && lvst.classList.contains('on'), [LN.relay(), st.ea, lvst.textContent]);
     check('and the clock, bottom right (HH:MM:SS UTC±)', /^\d\d:\d\d:\d\d UTC/.test(document.getElementById('stpr-lvclk').textContent), document.getElementById('stpr-lvclk').textContent);
     chipObs.disconnect();
     check('LIVE from the first frame while it loads - never Practice\'s pink ("for a split second the practice pink button")', chipSeen.length > 0 && chipSeen.every(function (v) { return /\blv(off)?\b/.test(v) && !/Practice/i.test(v); }), chipSeen);
@@ -282,8 +282,8 @@
     check('the Minimalist names Saturday and Sunday on Bitcoin (it trades at the weekend)', wds.indexOf(6) >= 0 && wds.indexOf(0) >= 0 && wds.indexOf(3) >= 0, wds.join(','));
     var bl = bb.data[bb.real - 1];
     check('its last candle is at the live price', bl && Math.abs(bl.close - LC.state().px.b) < 5, [bl && bl.close, LC.state().px.b]);
-    for (k = 0; k < 12 && !/every tick/.test(document.getElementById('stpr-lvst').textContent); k++) await W(250);
-    check('through the relay: "Live · every tick"', /Live · every tick/.test(document.getElementById('stpr-lvst').textContent), document.getElementById('stpr-lvst').textContent);
+    for (k = 0; k < 12 && !/^\s*Live(?! · (2|every))/.test(document.getElementById('stpr-lvst').textContent); k++) await W(250);
+    check('through the relay: "Live"', /^\s*Live(?! · (2|every))/.test(document.getElementById('stpr-lvst').textContent), document.getElementById('stpr-lvst').textContent);
     // every timeframe: 1h and 4h asked of the EA, 12h from its 4h, 1D, and 1W / 1Y from its 1D
     var tfOk = [];
     for (var ti = 0, TFX = [60, 240, 720, 1440, 10080, 525600]; ti < TFX.length; ti++) {
