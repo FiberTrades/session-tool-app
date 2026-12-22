@@ -34,9 +34,11 @@
     for (i = 0; i < 45; i++) add(80 + i, 'trade', 'Older ' + i, { rule: 'tr_be' }, '', true);
     window.currentUser = { id: '00000000-0000-0000-0000-000000000009', email: 'someone@example.com' };
     window.__stBell.tick(); await W(500);
-    var n = btn.querySelector('.nb-n'), g = $('#settings-gear').getBoundingClientRect(), b = btn.getBoundingClientRect();
+    var tv = $('#econ-bloomberg-btn'); tv.hidden = false; await W(200);
+    var n = btn.querySelector('.nb-n'), g = tv.getBoundingClientRect(), b = btn.getBoundingClientRect();
     ok('signed in: the bell shows 3 new', !btn.hidden && n.textContent === '3' && !n.hidden, n.textContent);
-    ok('it sits right after the settings mark, on its line', b.left >= g.right - 1 && b.left - g.right < 24 && Math.abs((b.top + b.height / 2) - (g.top + g.height / 2)) < 2, [g.right, b.left, g.top, b.top]);
+    ok('it sits just before Bloomberg TV, on its line, at the right', g.left >= b.right - 1 && g.left - b.right < 24 && Math.abs(g.right - $('.brand-row').getBoundingClientRect().right) < 1.5 && Math.abs((b.top + b.height / 2) - (g.top + g.height / 2)) < 2, [b.right, g.left, g.top, b.top]);
+    tv.hidden = true; await W(200); ok('the TV open (its button gone): the bell takes the right end', Math.abs(btn.getBoundingClientRect().right - 4 - $('.brand-row').getBoundingClientRect().right) < 1.5, btn.getBoundingClientRect().right); tv.hidden = false;
     btn.click(); await W(300);
     var pop = $('#nb-pop'), rs = function () { return [].slice.call(pop.querySelectorAll('.nb-row')); };
     ok('the list: newest first, 40 of them, days as headings', rs().length === 40 && /Target hit/.test(rs()[0].textContent) && pop.querySelector('.nb-day').textContent.length > 3 && pop.querySelectorAll('.nb-day').length >= 3, [rs().length, pop.querySelectorAll('.nb-day').length]);
