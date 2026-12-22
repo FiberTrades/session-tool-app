@@ -442,7 +442,41 @@ function vapid() {
   webpush.setVapidDetails(Deno.env.get("VAPID_SUBJECT")!, Deno.env.get("VAPID_PUBLIC")!, Deno.env.get("VAPID_PRIVATE")!);
   vapidSet = true;
 }
-export async function sendPush(admin: Any, userId: string, kind: string, title: string, body: string, tag: string, url = "./", type = "") {
+/* The bell's list (22 Dec 2026, supabase/member_notifications.sql): what a member is told stays findable for 30 days, whether or not the
+   phone showed it. Never in the way of the push: an error here is dropped. */
+type Kept = { kind: string; title: string; body: string; ref?: Any; read?: boolean };
+async function keep(admin: Any, userId: string, pref: string, list: Kept[]) {
+  try {
+    if (DRY || !list.length) return;
+    const { data: want } = await admin.rpc("st_notif_wanted", { p_user: userId, p_kind: pref });
+    if (want === false) return;
+    const now = new Date().toISOString();
+    await admin.from("member_notifications").insert(list.map((x) => ({ user_id: userId, kind: x.kind, title: x.title, body: x.body, ref: x.ref || {}, read_at: x.read ? now : null })));
+  } catch (_e) { /* the push still goes */ }
+}
+// a nudge's or trade alert's key says which trade: rule:ticket[:more], rule:P<ticket>, and a copied trade's rule:login:ticket
+export function keptRef(rule: string, key: string): Any {
+  const p = key.split(":"), t = (/^tr_copy/.test(rule) ? p[2] : p[1] || "").replace(/^P/, "");
+  return /^\d{4,}$/.test(t || "") && !/^(ea_|news_soon|news_out|news_fix)/.test(rule) ? { rule, ticket: t } : { rule };
+}
+async function keepItems(admin: Any, userId: string, kind: string, title: string, items: Item[], seen: (x: Item) => boolean) {
+  try {
+    const refs = items.map((x) => keptRef(x.rule, x.key)), tks = refs.map((r) => r.ticket).filter(Boolean);
+    if (tks.length) {
+      const { data } = await admin.from("nudge_trades").select("ticket, symbol").eq("user_id", userId).in("ticket", tks);
+      (data || []).forEach((d: Any) => refs.forEach((r) => { if (r.ticket === String(d.ticket)) r.sym = d.symbol; }));
+    }
+    await keep(admin, userId, kind, items.map((x, i) => ({ kind: /^news_/.test(x.rule) ? "news" : kind, title, body: x.text, ref: refs[i], read: seen(x) })).filter((_x, i) => items[i].rule !== "test"));
+  } catch (_e) { /* the push still goes */ }
+}
+// log: what the bell keeps of it ({ kind, ref }); null when the caller has kept it already (deliver), or nothing should be
+export async function sendPush(admin: Any, userId: string, kind: string, title: string, body: string, tag: string, url = "./", type = "", log: { kind?: string; ref?: Any } | null = {}) {
+  const kept = log && type !== "hawk" ? keep(admin, userId, kind, [{ kind: log.kind || kind, title, body, ref: log.ref }]) : null;   // beside the push, never before it
+  const res = await pushOut(admin, userId, kind, title, body, tag, url, type);
+  await kept;
+  return res;
+}
+async function pushOut(admin: Any, userId: string, kind: string, title: string, body: string, tag: string, url: string, type: string) {
   const { data: ok, error } = await admin.rpc("st_push_targets", { p_kind: kind, p_user_ids: [userId], p_channel_id: null });
   if (error || !ok || !ok.length) return "filtered";
   const { data: subs } = await admin.from("push_subscriptions").select("endpoint, subscription").eq("user_id", userId);
@@ -484,9 +518,12 @@ export async function deliver(admin: Any, userId: string, kind: "nudge" | "trade
   const unseen = mine.filter((x) => !wasSeen(x));
   const mark = async (list: Item[], status: string) => { if (list.length) await admin.from("nudge_pushes").update({ status }).eq("user_id", userId).eq("day", day).in("key", list.map((x) => x.key)); };
   await mark(mine.filter(wasSeen), "seen");
-  if (!unseen.length) return mine.map((x) => x.key + "=seen");
   const title = tr(titleKey || (kind === "trade" ? "title_tr" : "title"), es);
-  const res = await sendPush(admin, userId, kind, title, unseen.map((x) => x.text).join("\n"), (kind === "nudge" ? "st-nudge-" : "st-trade-") + unseen[0].key);
+  const kept = keepItems(admin, userId, kind, title, mine, wasSeen);
+  if (!unseen.length) await kept;
+  if (!unseen.length) return mine.map((x) => x.key + "=seen");
+  const res = await sendPush(admin, userId, kind, title, unseen.map((x) => x.text).join("\n"), (kind === "nudge" ? "st-nudge-" : "st-trade-") + unseen[0].key, "./", "", null);
+  await kept;
   await mark(unseen, res);
   return unseen.map((x) => x.key + "=" + res);
 }
@@ -519,7 +556,7 @@ export async function afterAlert(admin: Any, userId: string, id: string, px: num
   const es = esOf(jr), key = "alert:" + id, text = alertText(row.sym, row.price, row.dir, row.note, es, { src: row.src, hi: row.hi, px, zx: how || undefined });
   if (DRY) return ["alert " + key + ": " + text];
   await admin.from("nudge_pushes").insert({ user_id: userId, day: utcDay(Date.now()), key, status: "pending" });
-  const res = await sendPush(admin, userId, "nudge", tr("title_alert", es), text, "st-alert-" + id);
+  const res = await sendPush(admin, userId, "nudge", tr("title_alert", es), text, "st-alert-" + id, "./", "", { kind: "alert", ref: { sym: row.sym } });
   await admin.from("nudge_pushes").update({ status: res }).eq("user_id", userId).eq("key", key);
   return [key + "=" + res];
 }
