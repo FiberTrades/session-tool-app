@@ -89600,11 +89600,11 @@ body.st-tour-on .tab.active{background:transparent !important;border-color:#2a2a
       ['Alt+T', 'Trend line', 'Línea de tendencia'], ['Alt+R', 'Rectangle', 'Rectángulo'], ['Alt+F', 'Fib', 'Fib']];
     if (o.alert) R.push(['Alt+A', 'Alert at the mouse', 'Alerta en el ratón']);
     R.push(['Shift+drag', 'Measure, until the next click', 'Medir, hasta el siguiente clic'], ['Ctrl+drag', 'Select several drawings', 'Seleccionar varios dibujos'], ['Ctrl', 'Held while drawing: onto the candle\'s high or low', 'Mantenido al dibujar: al máximo o mínimo de la vela'],
-      ['Ctrl+C', 'Copy the selected drawing', 'Copiar el dibujo seleccionado'], ['Ctrl+V', 'Paste it, three candles on', 'Pegarlo, tres velas más allá'], ['Ctrl+Z', 'Undo', 'Deshacer'], ['Ctrl+Y', 'Redo', 'Rehacer'],
+      ['Ctrl+C', 'Copy the selected drawing', 'Copiar el dibujo seleccionado'], ['Ctrl+V', 'Paste it, three candles on', 'Pegarlo, tres velas más allá'], ['←', 'Move the selected drawing: ← → ↑ ↓', 'Mover el dibujo seleccionado: ← → ↑ ↓'], ['Shift+←', 'Move it ten steps', 'Moverlo diez pasos'], ['Ctrl+Z', 'Undo', 'Deshacer'], ['Ctrl+Y', 'Redo', 'Rehacer'],
       ['Delete / Backspace', 'Delete the selected drawing', 'Borrar el dibujo seleccionado'], ['Esc', o.esc ? o.esc[0] : 'Deselect, or put the tool down', o.esc ? o.esc[1] : 'Deseleccionar o soltar la herramienta']);
     if (o.exec) R.push([o.exec, 'Execution mode', 'Modo de ejecución']);
     R.push(['Ctrl+Shift+S', 'Copy the chart\'s image', 'Copiar la imagen del gráfico'], ['Alt+S', 'Copy the chart\'s link', 'Copiar el enlace del gráfico']);
-    if (o.step) R.push(['Space', 'Play / pause', 'Reproducir / pausa'], ['→', 'Next step', 'Siguiente paso']); return R; }
+    if (o.step) R.push(['Space', 'Play / pause', 'Reproducir / pausa'], ['→', 'Next step, with nothing selected', 'Siguiente paso, sin nada seleccionado']); return R; }
   function keysHtml(T, rows){ return '<div class="stk-list">' + (rows || []).map(function(r){
       var ks = String(r[0]).split(' / ').map(function(k){ return k.split('+').map(function(x){ return KWORD[x] ? '<em>' + esc(T(KWORD[x][0], KWORD[x][1])) + '</em>' : '<kbd>' + esc(x) + '</kbd>'; }).join('<i>+</i>'); }).join('<i>/</i>');
       return '<div class="stk-r"><span class="stk-k">' + ks + '</span><span class="stk-d">' + esc(T(r[1], r[2])) + '</span></div>'; }).join('') + '</div>'; }
@@ -91931,6 +91931,19 @@ window.__stAZ = (function () {
     made.forEach(function(n){ S.drawings.push(n); }); c.items=made.map(clone);
     if(made.length===1){ S.sel=i0; clearMulti(); } else { S.sel=null; S.selMulti=made.map(function(n,k){ return i0+k; }); }
     S.noProps=false; commit(); updDel(); draw(); return true; }
+  /* the arrow keys move what is selected, as on the other charts (22 Dec 2026): a candle, or the smallest price step that shows; Shift ten */
+  function keyMoveR(k,big){ if(!S) return false; var ix=((S.selMulti&&S.selMulti.length)?S.selMulti.slice():(S.sel!=null?[S.sel]:[])).filter(function(i){ return !!S.drawings[i]; });
+    if(!ix.length||S.activeTool!=='none'||S.pending||S.drag) return false;
+    if(ix.some(function(i){ return rlk(S.drawings[i]); })){ flash(RALL.lock?L('Every drawing is locked: unlock them with the padlock beside the bin.','Todos los dibujos están bloqueados: desbloquéalos con el candado junto a la papelera.'):L('Locked: unlock it to move it.','Bloqueado: desbloquéalo para moverlo.')); return true; }
+    var n=big?10:1, dI=k==='ArrowLeft'?-n:k==='ArrowRight'?n:0, dp=0;
+    if(!dI){ var tick=Math.pow(10,-_prec()), y0=series.coordinateToPrice(100), y1=series.coordinateToPrice(101), one=(y0==null||y1==null)?0:Math.abs(y0-y1); dp=Math.max(1,Math.round(one/tick))*tick*n*(k==='ArrowUp'?1:-1); }
+    var was=JSON.stringify(S.drawings), sh=function(z){ return {idx:z.idx+dI,price:z.price+dp}; };
+    ix.forEach(function(i){ var d=S.drawings[i]; if(d.type==='hline'){ d.price+=dp; return; }
+      if(d.pts) d.pts=d.pts.map(sh); if(d.a) d.a=sh(d.a); if(d.b) d.b=sh(d.b); if(d.c) d.c=sh(d.c);
+      if(d.sl!=null&&d.tp!=null){ d.sl+=dp; d.tp+=dp; } });
+    if(JSON.stringify(S.drawings)===was) return true;
+    var now=Date.now(), K=S.nk; if(K&&now-K.t<800&&S.hpos>0&&S.hpos===S.history.length-1&&S.history[S.hpos]===K.h&&K.i===ix.join()) S.hpos--;
+    commit(); S.nk={t:now,h:S.history[S.hpos],i:ix.join()}; draw(); return true; }
   function quickDraw(ty){ if(!S||!chartEl||!S.bars||!S.bars.length) return; var q=null, w=chartEl.clientWidth, h=chartEl.clientHeight;
     if(S.cx&&S.cx.x>=0&&S.cx.x<=plotW(w)&&S.cx.y>=0&&S.cx.y<=_axisTop(h)){ var lg=chart.timeScale().coordinateToLogical(S.cx.x), pr=series.coordinateToPrice(S.cx.y); if(lg!=null&&pr!=null) q={idx:Math.round(lg)-_preN(),price:pr}; }
     if(!q){ var bi=Math.min(S.cursor||S.bars.length,S.bars.length)-1, lb=S.bars[bi]; if(!lb) return; q={idx:bi-_preN(),price:lb.close}; }
@@ -92775,7 +92788,8 @@ window.__stAZ = (function () {
         if(qk){ e.preventDefault(); quickDraw(qk); return; } if(tk){ e.preventDefault(); pickTool(tk); return; } }
       if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.code==='KeyC'){ if(copySel()) e.preventDefault(); return; }
       if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.code==='KeyV'){ if(pasteClip()) e.preventDefault(); return; }
-      if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.code==='KeyZ'||e.code==='KeyY')){ e.preventDefault(); el((e.code==='KeyY'||e.shiftKey)?'strp-redo':'strp-undo').click(); return; } }
+      if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.code==='KeyZ'||e.code==='KeyY')){ e.preventDefault(); el((e.code==='KeyY'||e.shiftKey)?'strp-redo':'strp-undo').click(); return; }
+      if(/^Arrow(Up|Down|Left|Right)$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!MFOR&&!e.defaultPrevented&&!(e.target&&e.target.isContentEditable)&&keyMoveR(e.key,e.shiftKey)){ e.preventDefault(); return; } }
     if(e.key==='Escape'&&(flyShutR()||measOffR())){ e.preventDefault(); return; }   /* a tools group, a Shift-measure: before the replay closes */
     if(e.key==='Escape'){ hideCtx(); if(S.activeTool!=='none'||S.pending){ S.pending=null; setTool('none'); } else closeModal(); }
     else if((e.key==='Delete'||e.key==='Backspace')&&!(e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))&&(S.sel!=null||(S.selMulti&&S.selMulti.length))){ e.preventDefault(); el('strp-del').click(); } });
@@ -97956,6 +97970,24 @@ window.__stAZ = (function () {
     made.forEach(function(n){ DW.list.push(n); }); c.items = made.map(clone);
     if (made.length === 1) { DW.sel = i0; DW.multi = null; } else { DW.sel = null; DW.multi = made.map(function(n, k){ return i0 + k; }); }
     DW.noProps = false; commit(); updDel(); dirty(); return true; }
+  /* The arrow keys move what is selected (Nestor, 22 Dec 2026: "can i move objects when selected with the keyboard arrows?"): left and right a
+     candle, up and down the smallest price step that shows on screen; Shift ten of them. Moved by candles, as a drag is. Presses in a
+     row are one step for Ctrl+Z. True when there was something selected, so the key does nothing else. */
+  function keyMove(k, big){ var ix = ((DW.multi && DW.multi.length) ? DW.multi.slice() : (DW.sel != null ? [DW.sel] : [])).filter(function(i){ return !!DW.list[i]; });
+    if (!ix.length || !S || DW.tool !== 'none' || DW.pending || DW.drag) return false;
+    if (/Left|Right/.test(k) && ix.every(function(i){ return DW.list[i].type === 'hline'; })) return false;   // a horizontal line has no left or right: the key keeps its own job
+    if (ix.some(function(i){ return ix.length > 1 ? lkd(DW.list[i]) : lkm(DW.list[i]); })) { flash(ix.length > 1 ? T('One of them is locked: unlock it to move them together.', 'Uno de ellos está bloqueado: desbloquéalo para moverlos juntos.') : CFG.dwLock ? T('Every drawing is locked: unlock them with the padlock beside the bin.', 'Todos los dibujos están bloqueados: desbloquéalos con el candado junto a la papelera.') : T('Locked: unlock it to move it.', 'Bloqueado: desbloquéalo para moverlo.')); return true; }
+    var p = (DW.at && panes.indexOf(DW.at) >= 0 && dwListFor(DW.at) === DW.list) ? DW.at : (panes.filter(function(x){ return dwListFor(x) === DW.list; })[0] || panes[0]); if (!p) return true;
+    var n = big ? 10 : 1, dL = k === 'ArrowLeft' ? -n : k === 'ArrowRight' ? n : 0, dp = 0;
+    if (!dL) { var tick = Math.pow(10, -PS(p).digits), y0 = p.series.coordinateToPrice(100), y1 = p.series.coordinateToPrice(101), one = (y0 == null || y1 == null) ? 0 : Math.abs(y0 - y1); dp = Math.max(1, Math.round(one / tick)) * tick * n * (k === 'ArrowUp' ? 1 : -1); }
+    var was = JSON.stringify(DW.list), sh = function(z){ var L = dL ? lOfT(p, z.t) : null; return { t: L == null ? z.t : tOfL(p, L + dL), price: z.price + dp }; };
+    ix.forEach(function(i){ var d = DW.list[i], o = clone(d); tbOwn(p, d, o);
+      if (d.type === 'hline') { d.price = o.price + dp; return; }
+      if (/^(pen|brush|path|polyline|ghost)$/.test(d.type)) d.pts = (o.pts || []).map(sh); else { if (o.a) d.a = sh(o.a); if (o.b) d.b = sh(o.b); if (o.c) d.c = sh(o.c); }
+      if (o.sl != null && o.tp != null) { d.sl = o.sl + dp; d.tp = o.tp + dp; } });
+    if (JSON.stringify(DW.list) === was) return true;
+    var now = Date.now(), K = DW.nk; if (K && now - K.t < 800 && DW.hpos > 0 && DW.hpos === DW.hist.length - 1 && DW.hist[DW.hpos] === K.h && K.i === ix.join()) DW.hpos--;
+    commit(); DW.nk = { t: now, h: DW.hist[DW.hpos], i: ix.join() }; return true; }
   // Alt+H / Alt+V / Alt+J: a horizontal line, a vertical line or a horizontal ray at the mouse (no mouse on a chart: the last candle and price)
   function quickDraw(ty){ if (!S || !panes.length) return; var c = (DW.cx && panes.indexOf(DW.cx.p) >= 0) ? DW.cx : null, p = null, q = null;
     if (c) { var dm = paneDims(c.p); if (c.x >= 0 && c.x <= dm.pw && c.y >= 0 && c.y <= dm.ph) { p = c.p; dwFocus(p); var lg = p.chart.timeScale().coordinateToLogical(c.x), pr = p.series.coordinateToPrice(c.y);
@@ -101383,6 +101415,7 @@ window.__stAZ = (function () {
       if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) { undoRedo(1); e.preventDefault(); return; }
       if ((e.key === 'Delete' || e.key === 'Backspace') && (DW.sel != null || (DW.multi && DW.multi.length))) { delSel(); e.preventDefault(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey || LOG.open) return;
+      if (/^Arrow(Up|Down|Left|Right)$/.test(e.key) && !menuFor && !e.defaultPrevented && keyMove(e.key, e.shiftKey)) { e.preventDefault(); return; }   // before Replay's own right arrow: with a drawing selected, the drawing moves
       if ((e.code === 'Space' || e.key === ' ') && !S.live) { if (S.playing) pause(); else play(); if (tg && tg.blur && tg !== document.body) tg.blur(); e.preventDefault(); return; }   // Space: play / pause (21 Oct 2026)
       if (e.key.length === 1 && e.key.toUpperCase() === String(CFG.mm.key || 'O')) { toggleExec(); e.preventDefault(); return; }   // the EA's execution key (Live Charts too since 18 Oct 2026: a real order)
       if (e.key === 'ArrowRight' && !S.live) { pause(); step(); e.preventDefault(); }
@@ -102434,7 +102467,7 @@ window.__stAZ = (function () {
     _lines: function(i){ var p = panes[i || 0]; return p ? p.lines.map(function(l){ var o = l.options(); return { k: l._k, p: l._p, title: o.title, vis: !!(l._ln && l._ln.vis) && o.axisLabelVisible !== false }; }) : []; },
     _yOf: function(i, pr){ var p = panes[i || 0]; return p ? p.series.priceToCoordinate(pr) : null; }, _cfg: function(){ return CFG; }, _render: function(f){ render(f); },
     _layout: setLayout, _tf: setTf, _syms: function(){ return SYMS; }, _wl: function(){ return { list: wlList(), q: WL.q, hub: hubKey() }; }, _wlTerms: wlTerms, _wlSearch: wlSearch, _wlSug: function(){ return { q: WL.sugQ, qs: WL.sugQs, sug: WL.sug, d: WL.sugD }; }, _wlSymlist: wlSymlist, _canon: canon, _keyOf: keyOf, _paneBars: function(i){ return panes[i] ? paneBars(panes[i]) : null; },
-    _dr: function(){ return DW; }, _showOn: showOn, _layersDot: layersDot, _visibleOn: visibleOn, _posGeo: posGeo, _nowS: nowS, _visDlg: visDialog, _styleNew: styleNew, _undoRedo: undoRedo, _commit: commit, _tbLook: tbLook, _tbSeed: tbSeed, _quick: quickDraw, _copy: copySel, _paste: pasteClip, _pick: pickTool, _keyRows: keyRows, _keysMenu: function(){ keysMenu($('stpr-keysbtn')); }, _flyOpen: flyOpen, _flyShut: flyShut, _tg: function(){ return TG; },
+    _dr: function(){ return DW; }, _showOn: showOn, _layersDot: layersDot, _visibleOn: visibleOn, _posGeo: posGeo, _nowS: nowS, _visDlg: visDialog, _styleNew: styleNew, _undoRedo: undoRedo, _commit: commit, _tbLook: tbLook, _tbSeed: tbSeed, _quick: quickDraw, _copy: copySel, _paste: pasteClip, _keyMove: keyMove, _pick: pickTool, _keyRows: keyRows, _keysMenu: function(){ keysMenu($('stpr-keysbtn')); }, _flyOpen: flyOpen, _flyShut: flyShut, _tg: function(){ return TG; },
     _hit: function(i, x, y){ return hit(panes[i || 0], x, y); }, _bbox: function(i, d){ var p = panes[i || 0]; return p ? bboxOf(p, d, paneDims(p).pw) : null; }, _kxd: function(i, d){ return kx(panes[i || 0], false, null, d); }, _kx: function(i){ return kx(panes[i || 0]); }, _mini: function(i){ return miniCalc(panes[i || 0]); }, _miniFresh: function(){ panes.forEach(function(q){ q._mini = null; }); }, _look: look, _parseC: parseC, _lookSet: lookSet, _lookReset: function(){ CFG.look = {}; LK.pick = null; save(); lookAll(true); }, _txtBox: function(i, d){ return txtBox(panes[i || 0], d); }, _ms: ms, _msRaw: function(p){ return msRaw(p); }, _msSet: function(p, v){ msSet(p, v); }, _cfgSave: function(){ save(); }, _miniOn: function(k, p){ return miniOn(k, p); },
     _dwmStack: dwmStack, _newsPaint: newsPaint, _newsAt: newsHitsAt, _newsCardBody: newsCardBody, _nw: function(){ return NW; },
     _miniDraw: function(p, g, dm, mx){ MX = mx; MINI_P = p; try { drawMini(p, g, dm); } catch (e) {} MINI_P = null; MX = null; },

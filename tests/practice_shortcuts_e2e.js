@@ -116,8 +116,8 @@
     ok('O: execution mode, as before', !!S().exec !== ex0); key('o', 'KeyO'); await W(20);
     mev('mousemove', X, 300); await W(20); var na = DW.list.length; key('a', 'KeyA', { altKey: true }); await W(40);
     ok('Alt+A: an alert at the mouse, as before', DW.list.length === na + 1 && last().alert === true);
-    var now0 = S().now; key('ArrowRight', 'ArrowRight'); await W(80);
-    ok('the right arrow: the next step, as before', S().now > now0, [now0, S().now]);
+    DW.sel = null; DW.multi = null; var now0 = S().now; key('ArrowRight', 'ArrowRight'); await W(80);
+    ok('the right arrow, nothing selected: the next step, as before', S().now > now0, [now0, S().now]);
 
     // 9. the list of keys
     var kb = document.getElementById('stpr-keysbtn'); kb.click(); await W(60);
