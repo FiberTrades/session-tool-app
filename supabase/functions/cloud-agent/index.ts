@@ -16,6 +16,9 @@
 //                                        (cloud/new-host.sh). A known one is never changed; a different key is refused,
 //                                        as the passwords stored for it are sealed with the old one.
 //
+//    POST {op:"gone", host, id}         an archived account the broker says has no position and no order (22 Dec 2026,
+//                                        supabase/cloud_tidy.sql): it leaves the cloud, if it is still archived.
+//
 //  No sign-in from the app: deploy with "Verify JWT" OFF; the secret is the check.
 // ============================================================
 
@@ -44,7 +47,7 @@ Deno.serve(async (req) => {
     const host = new URL(req.url).searchParams.get("host") || "";
     if (!/^[a-z0-9-]{1,32}$/.test(host)) return json({ error: "bad host" }, 400);
     const { data: rows, error } = await admin.from("cloud_mt5")
-      .select("id,user_id,login,server,enc_password,app_trading,status,symbols").eq("host_id", host);
+      .select("id,user_id,login,server,enc_password,app_trading,status,symbols,archived_since").eq("host_id", host);
     if (error) return json({ error: error.message }, 500);
     const users = [...new Set((rows || []).map((r) => r.user_id))];
     const tokens: Record<string, string> = {}, tzs: Record<string, string> = {};
@@ -79,6 +82,7 @@ Deno.serve(async (req) => {
       accounts: (rows || []).map((r) => ({
         id: r.id, user: r.user_id, login: r.login, server: r.server, enc_password: r.enc_password,
         app_trading: r.app_trading, status: r.status,
+        leaving: !!r.archived_since && Date.now() - Date.parse(r.archived_since) > 864e5,   // archived for a day (cloud_tidy.sql): out once nothing is open
         token: tokens[r.user_id] || null, tz: tzs[r.user_id] || "Europe/London",
         ea: (eaOf[r.user_id + "|" + r.login] as { settings?: unknown } | undefined)?.settings || null,
         eas: easOf[r.user_id + "|" + r.login] || [],
@@ -101,6 +105,12 @@ Deno.serve(async (req) => {
         .insert({ id: host, region: String(b.region || host).slice(0, 80), public_key: pub, capacity: cap, active: true });
       if (e2) return json({ error: e2.message }, 500);
       return json({ ok: true, registered: true, capacity: cap });
+    }
+    if (b.op === "gone") {
+      if (!b.id || !b.host) return json({ error: "bad request" }, 400);
+      const { data: gone, error } = await admin.rpc("st_cloud_gone", { p_id: b.id, p_host: b.host });
+      if (error) return json({ error: error.message }, 500);
+      return json({ ok: true, gone: gone === true });
     }
     if (!b.id || !b.host || !STATUSES.has(b.status || "")) return json({ error: "bad request" }, 400);
     const { error } = await admin.from("cloud_mt5")

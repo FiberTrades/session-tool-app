@@ -77,7 +77,9 @@ Deno.serve(async (req) => {
 async function cloudWatch() {
   const now = Date.now(), out: string[] = [];
   const { data: rows } = await admin.from("cloud_mt5").select("id,user_id,login,server,status,status_msg,status_at,created_at,alert_state");
-  const users = [...new Set((rows || []).map((r) => r.user_id))];
+  // accounts that left by themselves (22 Dec 2026, supabase/cloud_tidy.sql): told once
+  const { data: left } = await admin.from("cloud_mt5_removed").select("id,user_id,login,reason").is("told_at", null).order("id").limit(20);
+  const users = [...new Set([...(rows || []), ...(left || [])].map((r) => r.user_id))];
   const lang: Record<string, string> = {}, tz: Record<string, string> = {};
   if (users.length) {
     const { data: js } = await admin.from("journals").select("user_id,lang:data->settings->>lang,tz:data->settings->>tz").in("user_id", users);
@@ -105,6 +107,16 @@ async function cloudWatch() {
     const res = await sendPush(admin, r.user_id, "cloud", title, text, "st-cloud-" + r.login);
     await admin.from("cloud_mt5").update({ alert_state: next, alert_at: new Date().toISOString() }).eq("id", r.id);
     out.push(`${r.login} ${next || "ok"}=${res}`);
+  }
+  for (const g of left || []) {
+    const es = lang[g.user_id] === "es";
+    await admin.from("cloud_mt5_removed").update({ told_at: new Date().toISOString() }).eq("id", g.id);   // before the push: never twice
+    const title = es ? `MT5 ${g.login} ya no está en la nube` : `MT5 ${g.login} is off the cloud`;
+    const text = g.reason === "refused"
+      ? (es ? "Tu bróker rechazó su login durante 7 días. Tu diario se queda como está. ¿Cambiaste la contraseña? Vuelve a añadirla en Ajustes > Cuentas."
+            : "Your broker refused its login for 7 days. Your journal stays as it is. Changed the password? Add it again in Settings > Accounts.")
+      : (es ? "La cuenta está archivada y no tenía nada abierto. Tu diario se queda como está." : "The account is archived and had nothing open. Your journal stays as it is.");
+    out.push(`${g.login} left=${await sendPush(admin, g.user_id, "cloud", title, text, "st-cloud-" + g.login)}`);
   }
   return { cloud: out, fleet: await fleetWatch() };
 }

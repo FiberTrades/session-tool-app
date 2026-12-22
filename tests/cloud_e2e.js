@@ -14,12 +14,13 @@
     try { STCloud.getData()._tourDoneV1 = true; } catch (e) {}
     document.querySelectorAll('[class^="st-tour"]').forEach(function (e) { e.remove(); });
     // a stand-in database: what the Accounts tab reads and writes
-    var rows = [], inserted = [], deleted = [], failHost = null, failLimit = false, prof = null;
+    var leftRows = [], rows = [], inserted = [], deleted = [], failHost = null, failLimit = false, prof = null;
     var realFrom = window.__stSB.from.bind(window.__stSB);
     var chain = function (val) { var p = Promise.resolve(val); ['select', 'eq', 'order', 'limit', 'in', 'maybeSingle'].forEach(function (m) { p[m] = function () { return p; }; }); return p; };
     window.__stSB.from = function (t) {
       if (t === 'cloud_hosts') return chain({ data: [{ id: 'uk1', region: 'test', public_key: PUB }], error: null });
       if (t === 'profiles' && prof) return chain({ data: prof, error: null });
+      if (t === 'cloud_mt5_removed') return chain({ data: leftRows, error: null });
       if (t === 'cloud_mt5') return {
         select: function () { return chain({ data: rows.slice(), error: null }); },
         insert: function (p) { inserted.push(p); return { select: function () { return Promise.resolve(failLimit ? { data: null, error: { message: 'cloud_user_limit' } } : p.host_id === failHost ? { data: null, error: { message: 'cloud_full' } } : { data: [{ id: 'new1' }], error: null }); } }; },
@@ -106,6 +107,39 @@
     ok('Remove from the cloud asks to be pressed again', /Press again to remove/.test(rm().textContent) && deleted.length === 0);
     rm().click(); await W(500);
     ok('...pressed again, it is removed from the cloud', deleted.length === 1 && deleted[0] === 'a3', deleted);
+    // dead accounts leave by themselves (22 Dec 2026, supabase/cloud_tidy.sql); a breach only asks
+    var realPS = window.__stPropStatus, failed = {}; window.__stPropStatus = function (a) { return failed[a.id] || realPS(a); };
+    var b4 = mk('Cloud D', '1520006666'), b5 = mk('Cloud E', '1520007777'); b4.kind = b5.kind = 'challenge';
+    var now0 = new Date().toISOString(), old = rows.slice(), slot = function () { var e = document.querySelector('.sacc-item.open [data-slot="mt5"]'); return e ? e.textContent : ''; };
+    var show = async function (a) { await W(3100); window.__stMt5c.clLoad(); await W(400); window.__stAccOpenId = a.id; window.renderSettingsAccountsList(); await W(300); };
+    rows = old.concat([{ id: 'a4', login: 1520006666, server: 'FTMO-Demo', status: 'error', status_msg: 'MT5 could not sign in (Invalid account): x', refused_since: now0, status_at: now0, app_trading: true, created_at: now0 },
+                       { id: 'a5', login: 1520007777, server: 'FTMO-Demo', status: 'running', status_at: now0, app_trading: true, created_at: now0 }]);
+    leftRows = [{ login: 1520005555, reason: 'refused', removed_at: now0 }];
+    await show(b4);
+    ok('a refused login says the day it leaves the cloud', /leaves the cloud on \d+ \w+/.test(slot()), slot());
+    await show(b3);
+    ok('one that left says when and why', /Left the cloud on .*refused for 7 days/.test(slot()), slot());
+    await show(b5);
+    ok('a healthy account: no question', !/looks breached/.test(slot()), slot());
+    failed[b5.id] = { status: 'failed', failedOn: '2026-12-21' }; var nd = deleted.length;
+    window.renderSettingsAccountsList(); await W(300);
+    ok('a breached one asks, and removes nothing by itself', /looks breached/.test(slot()) && deleted.length === nd, slot());
+    document.querySelector('.sacc-item.open [data-sacc-brkeep]').click(); await W(300);
+    ok('Keep it: the question goes, the account stays', !/looks breached/.test(slot()) && deleted.length === nd && D.cloudKeep[b5.id] === '2026-12-21', slot());
+    failed[b5.id] = { status: 'failed', failedOn: '2026-12-22' }; window.renderSettingsAccountsList(); await W(300);
+    var br = function () { return document.querySelector('.sacc-item.open [data-sacc-brrm]'); };
+    br().click(); await W(200); var once = deleted.length === nd && /Press again/.test(br().textContent);
+    br().click(); await W(500);
+    ok('Remove from the cloud: pressed twice, it goes', once && deleted.length === nd + 1 && deleted[nd] === 'a5', deleted);
+    // the fail card asks the same
+    rows.push({ id: 'a6', login: 1520007777, server: 'FTMO-Demo', status: 'running', status_at: now0, app_trading: true, created_at: now0 }); await show(b5);
+    var S0 = Object.assign({}, window.__stFailCard.sample('fail'), { accountId: b5.id }), card = function (k) { return document.querySelector('#st-failed [data-sps="' + k + '"]'); };
+    window.__stFailCard._short(S0); await W(400);
+    var asked = !!card('clrm') && !!card('clkeep'); card('clrm').click(); await W(150); var two = deleted.length === nd + 1; card('clrm').click(); await W(400);
+    ok('the Challenge ended card asks too, and removes on the second press', asked && two && deleted[nd + 1] === 'a6' && /Removed from the cloud/.test(document.getElementById('st-failed').textContent), deleted);
+    window.__stFailCard.close(); await W(300); window.__stFailCard._short(S0); await W(300);
+    ok('...with nothing in the cloud it does not ask', !!document.getElementById('st-failed') && !card('clrm'));
+    window.__stFailCard.close(); await W(300); window.__stPropStatus = realPS; rows = old; leftRows = [];
     // every signed-in member has it since 24 Oct 2026; signed out, nobody
     window.currentUser = { id: '00000000-0000-0000-0000-000000000002', email: 'someone@example.com' };
     window.renderSettingsAccountsList(); await W(300);

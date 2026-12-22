@@ -557,7 +557,56 @@ def check(acc):
             s["next"] = time.time() + RESTART_BACKOFF[min(s["fails"] - 1, len(RESTART_BACKOFF) - 1)]
             return
         s["fails"] = 0
+        if acc.get("leaving") and leave(acc, s, lines):
+            return
         report(acc, "running", "Signed in on %s" % acc["server"])
+
+
+def book(lines, login):
+    """(positions, orders) the broker gave at this MT5's last connection, and whether anything traded on it since. None: not said yet."""
+    who, last, traded = "'%s': " % login, None, False
+    for l in lines:
+        if who not in l:
+            continue
+        m = re.search(r"terminal synchronized with .*: (\d+) positions?, (\d+) orders?", l)
+        if m:
+            last, traded = (int(m.group(1)), int(m.group(2))), False
+        elif "\tTrades\t" in l:
+            traded = True
+    return last, traded
+
+
+def leave(acc, s, lines):
+    """An account archived in the journal for a day (22 Dec 2026, supabase/cloud_tidy.sql): out of the cloud once nothing is open on it.
+    Only the broker's own word counts, fresh: MT5 is started once more (a trade made on a phone isn't in its log) and its first line
+    after signing in must say 0 positions, 0 orders. Anything open: it stays and is asked again a day later. True = handled here."""
+    now = time.time()
+    last, traded = book(lines, acc["login"])
+    if s.get("leave_ask"):
+        if last is None:
+            return False                         # signed in, the broker's count not written yet
+        s["leave_ask"] = None
+        if last == (0, 0) and not traded:
+            try:
+                r = api("POST", {"op": "gone", "host": HOST, "id": acc["id"]})
+            except Exception as e:
+                log("leave failed", acc["login"], e)
+                r = {}
+            if r.get("gone"):
+                log("left the cloud, archived", acc["login"])
+                stop(acc)                        # the row is gone: the next tick deletes its folder
+                return True
+        s["leave_next"] = now + 86400
+        return False
+    if now < s.get("leave_next", 0) or fx_paused():
+        return False
+    if last is not None and last != (0, 0) and not traded:
+        s["leave_next"] = now + 3600             # the broker said something is open, and nothing has closed it here
+        return False
+    log("archived: asking the broker what is open", acc["login"])
+    stop(acc)
+    s["leave_ask"] = True
+    return True
 
 
 def stop(acc_or_id, wipe_dir=None):

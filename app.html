@@ -80604,8 +80604,10 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
   }
   function clLoad() {
     var sb = window.__stSB; if (!sb || !cloudOn()) return; CL.at = Date.now();
-    sb.from('cloud_mt5').select('id,login,server,status,status_msg,status_at,created_at,app_trading,symbols').order('created_at')
+    sb.from('cloud_mt5').select('id,login,server,status,status_msg,status_at,created_at,app_trading,symbols,refused_since,archived_since').order('created_at')
       .then(function (r) { if (r && !r.error) { CL.rows = r.data || []; render(); try { if (window.__stAccFill) window.__stAccFill(true); } catch (e) {} } }, function () {});
+    // the accounts that left the cloud by themselves (22 Dec 2026, supabase/cloud_tidy.sql): said on their line in Settings > Accounts
+    try { sb.from('cloud_mt5_removed').select('login,reason,removed_at').order('removed_at', { ascending: false }).limit(20).then(function (r) { if (r && !r.error && Array.isArray(r.data)) CL.left = r.data; }, function () {}); } catch (e) {}
     if (!CL.host) clPick();
     var u = window.currentUser; if (u && u.id) sb.from('profiles').select('cloud_extra,plan_interval,is_paid').eq('id', u.id).maybeSingle()
       .then(function (r) { var d = r && !r.error && r.data; if (!d) return; CL.extra = +d.cloud_extra || 0; CL.yearly = d.plan_interval === 'year'; CL.paid = !!d.is_paid;
@@ -80869,7 +80871,7 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
   }
   setInterval(tick, 1500);
   window.__stMt5c = { visible: visible, open: openTab, render: function () { render(true); }, accts: accts,
-                      cloud: function () { return CL.rows || []; }, clLoad: function () { if (Date.now() - CL.at > 3000) clLoad(); }, twice: clTwice, adm: clAdm,
+                      cloud: function () { return CL.rows || []; }, left: function (lg) { return (CL.left || []).filter(function (r) { return String(r.login) === String(lg); })[0] || null; }, clLoad: function () { if (Date.now() - CL.at > 3000) clLoad(); }, twice: clTwice, adm: clAdm,
                       cloudOn: cloudOn, cloudAdd: clInsert, extra: clExtra, _extra: function (n) { CL.extra = n; },
                       places: function () { return { used: (CL.rows || []).length, included: CL_INCLUDED, extra: CL.extra || 0, yearly: !!CL.yearly, paid: !!CL.paid }; }, cloudRm: function (id) { var sb = window.__stSB; if (!sb) return Promise.resolve(); return sb.from('cloud_mt5').delete().eq('id', id).then(function () { CL.at = 0; clLoad(); }, function () { CL.at = 0; clLoad(); }); },
                       _wait: function (ms) { S.waitAt = Date.now() - ms; render(true); }, _opened: function (ms) { S.openAt = Date.now() - ms; render(true); } };
@@ -81672,6 +81674,23 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
       : T('Which stage is it in? It goes in its name (FTMO 70K - Challenge).', '¿En qué fase está? Va en su nombre (FTMO 70K - Challenge).'),
       seg('data-sacc-stage', list.map(function (s) { return [s, stageName(s)]; }), on), on ? '' : 'sacc-ask');
   }
+  /* Dead accounts leave the cloud by themselves (22 Dec 2026, supabase/cloud_tidy.sql): a login refused for 7 days, an archived account with
+     nothing open. The line says what is coming, and what happened. A breach is only the app's reading of the rules: it asks, never removes. */
+  function leaveNote(acc, lg, c) {
+    var day = function (t) { return esc(new Date(t).toLocaleDateString(document.documentElement.lang === 'es' ? 'es' : 'en-GB', { day: 'numeric', month: 'short' })); };
+    if (c && c.refused_since && c.status !== 'running') return ' · ' + T('If it still can’t sign in, it leaves the cloud on ', 'Si sigue sin conectarse, sale de la nube el ') + day(Date.parse(c.refused_since) + 7 * 864e5);
+    if (c && acc.status === 'archived') return ' · ' + T('Archived: it leaves the cloud by itself, a day or more after, once nothing is open', 'Archivada: sale sola de la nube, un día después o más, cuando no haya nada abierto');
+    var g = null; if (!c) try { g = window.__stMt5c.left(lg); } catch (e) {}
+    return g ? ' · ' + T('Left the cloud on ', 'Salió de la nube el ') + day(g.removed_at) + (g.reason === 'refused' ? T(': its login was refused for 7 days', ': su login fue rechazado 7 días') : T(': archived, with nothing open', ': archivada, sin nada abierto')) : '';
+  }
+  function breachAsk(acc, c) {
+    if (!c || !cloudOn() || !isProp(acc) || acc.status === 'archived' || acc.separate || acc.demo) return null;
+    var s = null; try { s = window.__stPropStatus(acc); } catch (e) {}
+    if (!s || s.status !== 'failed') return null;
+    var k = D().cloudKeep; return (k && k[acc.id] === s.failedOn) ? null : s;
+  }
+  window.__stCloudBreach = { row: function (id) { var a = accById(id), r = null; if (a) loginsOf(a).some(function (lg) { var c = cloudOf(lg); if (breachAsk(a, c)) r = c; return !!r; }); return r; },
+    keep: function (id) { var a = accById(id), s = a && window.__stPropStatus(a); if (!s) return; var d = D(); if (!d.cloudKeep || typeof d.cloudKeep !== 'object') d.cloudKeep = {}; d.cloudKeep[id] = s.failedOn; try { saveData(); } catch (e) {} } };
   function mt5Html(acc) {
     var lgs = loginsOf(acc), h = '';   // the section's heading says MT5 and the login
     if (!lgs.length) return h + row(T('No MT5 account linked', 'Sin cuenta MT5 vinculada'), T('Connect it and its MT5 runs in the cloud: its login, server and password, and its trades sync by themselves.', 'Conéctala y su MT5 funciona en la nube: su login, servidor y contraseña, y sus operaciones se sincronizan solas.'),
@@ -81680,10 +81699,13 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
       var c = cloudOf(lg), x = infoOf(lg), live = (x && x.live) || [], tm = live.some(function (e) { return e.tm; }), v = (x && x.v) || '';
       var where = c ? T('Session Terminal’s server, day and night', 'El servidor de Session Terminal, día y noche') + (c.server ? ' · ' + esc(c.server) : '') + (c.status_msg && c.status !== 'running' ? ' · ' + esc(c.status_msg) : '')
         : x && !x.mapOnly ? T('Your PC', 'Tu PC') + (v ? ' · EA ' + esc(v) : '') + (x.on ? '' : ' · ' + T('last heard ', 'última señal ') + esc(new Date(x.at).toLocaleString())) : T('Not seen from its EA yet', 'Aún no vista desde su EA');
+      where += leaveNote(acc, lg, c);
       var mv = '';
       if (cloudOn() && c) mv = '<button type="button" class="settings-btn" data-sacc-clrm="' + esc(c.id) + '">' + (CF.sure === c.id ? T('Press again to remove', 'Pulsa otra vez para quitarla') : T('Remove from the cloud', 'Quitar de la nube')) + '</button>';
       else if (cloudOn() && !c) mv = '<button type="button" class="settings-btn sacc-cl-btn" data-sacc-clopen="' + esc(lg) + '">' + T('Move to the cloud', 'Pasar a la nube') + '</button>';
       h += row('MT5 ' + esc(lg), where, (whereChip(lg) || chip('idle', T('Not seen', 'Sin ver'))) + mv);
+      if (breachAsk(acc, c)) h += row(T('This account looks breached', 'Esta cuenta parece incumplida'), T('Is it over? Taking its MT5 off the cloud frees the place. Your journal stays. Close any open trade first: the EA stops looking after it.', '¿Ha terminado? Quitar su MT5 de la nube libera la plaza. Tu diario se queda. Cierra antes cualquier operación abierta: el EA deja de gestionarla.'),
+        '<button type="button" class="settings-btn" data-sacc-brrm="' + esc(c.id) + '">' + (CF.sure === c.id ? T('Press again to remove', 'Pulsa otra vez para quitarla') : T('Remove from the cloud', 'Quitar de la nube')) + '</button><button type="button" class="settings-btn" data-sacc-brkeep="' + esc(acc.id) + '">' + T('Keep it', 'Mantenerla') + '</button>', 'sacc-ask');
       if (cloudOn() && !c && CF.open === lg) {
         var fsv = facts(acc).server || '';
         h += '<div class="sacc-clform"><p class="set-sub">' + T('Session Terminal’s server runs this MT5 day and night: trading from the app, live charts, alerts, nudges and the copier keep working with your computer off. Close MT5 on your PC once it signs in here (or turn its Algo Trading off), or the account runs twice.', 'El servidor de Session Terminal ejecuta este MT5 día y noche: operar desde la app, los gráficos en vivo, las alertas, los avisos y el copiador siguen con tu ordenador apagado. Cierra MT5 en tu PC cuando se conecte aquí (o desactiva su Trading algorítmico), o la cuenta funcionará dos veces.') + '</p>'
@@ -81987,8 +82009,9 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
       CF.busy = true; CF.err = ''; window.__stAccFill(true);
       window.__stMt5c.cloudAdd(lg0, fv('server'), fv('pw'), fv('app')).then(function (r) { CF.busy = false; if (r.ok) { CF.open = null; CF.err = ''; try { document.activeElement.blur(); } catch (e) {} } else CF.err = r.err; window.__stAccFill(true);
         if (r.why === 'trial') premium(); }); return; }
-    b = tg.closest('[data-sacc-clrm]');
-    if (b) { var id = b.getAttribute('data-sacc-clrm'); if (CF.sure !== id) { CF.sure = id; window.__stAccFill(true); setTimeout(function () { if (CF.sure === id) { CF.sure = null; window.__stAccFill(true); } }, 5000); return; }
+    b = tg.closest('[data-sacc-brkeep]'); if (b) { window.__stCloudBreach.keep(b.getAttribute('data-sacc-brkeep')); window.__stAccFill(true); return; }
+    b = tg.closest('[data-sacc-clrm],[data-sacc-brrm]');
+    if (b) { var id = b.getAttribute('data-sacc-clrm') || b.getAttribute('data-sacc-brrm'); if (CF.sure !== id) { CF.sure = id; window.__stAccFill(true); setTimeout(function () { if (CF.sure === id) { CF.sure = null; window.__stAccFill(true); } }, 5000); return; }
       CF.sure = null; window.__stMt5c.cloudRm(id).then(function () { window.__stAccFill(true); }); return; }
     b = tg.closest('[data-sacc-ago]');
     if (b && !CF.busy) { var af = function (k) { var i = document.querySelector('[data-sacc-af="' + k + '"]'); return i ? (i.type === 'checkbox' ? i.checked : String(i.value || '').trim()) : ''; }, er = document.querySelector('[data-sacc-aerr]');
@@ -86712,6 +86735,7 @@ body.st-tour-on .tab.active{background:transparent !important;border-color:#2a2a
     var hit = failHit(); if(!hit) return;
     if(!ready() || opening) return;
     opening = true;
+    try{ window.__stMt5c.clLoad(); }catch(e){}   // the card asks about its MT5 in the cloud: the list, before it opens
     whenCalm(function(){
       opening = false;
       var dd = D(); if(!dd || ov || rv || (dd.failSeen && dd.failSeen[hit.accountId]) || !ready()) return;
@@ -86805,6 +86829,7 @@ body.st-tour-on .tab.active{background:transparent !important;border-color:#2a2a
     var end = F.rule === 'firmDailyLoss'
       ? T('Firm daily loss limit on ' + dayWord(F.date, false) + at + ', trade ' + F.breakingTrade + ' of the day.', 'Límite de pérdida diaria de la firma el ' + dayWord(F.date, true) + at + ', operación ' + F.breakingTrade + ' del día.')
       : T('Max drawdown on ' + dayWord(F.date, false) + at + ', trade ' + F.breakingTrade + ' of the day.', 'Drawdown máximo el ' + dayWord(F.date, true) + at + ', operación ' + F.breakingTrade + ' del día.');
+    var cb = null; if(!opts.preview) try{ cb = window.__stCloudBreach.row(S.accountId); }catch(e){}   // its MT5 still in the cloud (22 Dec 2026): ask, once here
     ov = document.createElement('div'); ov.id = 'st-failed';
     ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'spx-h');
     ov.innerHTML = skyHtml() + '<div class="sps-card" tabindex="-1">'
@@ -86813,6 +86838,7 @@ body.st-tour-on .tab.active{background:transparent !important;border-color:#2a2a
       + '<div class="sps-sub">' + esc(T('It’s one result, not who you are as a trader.', 'Es un resultado, no lo que eres como trader.')) + '</div>'
       + '<div class="sps-grid">' + grid + '</div>'
       + '<p class="sps-end">' + esc(end) + '</p>'
+      + (cb ? '<div class="sps-cloud" data-sps-cloud><p class="sps-end">' + T('Remove its MT5 from the cloud? Your journal stays. Close any open trade first.', '¿Quitar su MT5 de la nube? Tu diario se queda. Cierra antes cualquier operación abierta.') + '</p><div class="sps-btns"><button type="button" class="sps-btn" data-sps="clrm">' + T('Remove it', 'Quitarlo') + '</button><button type="button" class="sps-btn" data-sps="clkeep">' + T('Keep it', 'Mantenerlo') + '</button></div></div>' : '')
       + '<div class="sps-btns"><button type="button" class="sps-btn pr" data-sps="how">' + T('See what happened', 'Mira qué pasó') + '</button>'
       + '<button type="button" class="sps-btn" data-sps="close">' + T('Close', 'Cerrar') + '</button></div>'
       + (opts.preview ? '<div class="sps-note">' + (opts.sample ? T('Preview with sample figures.', 'Vista previa con cifras de ejemplo.') : T('Preview.', 'Vista previa.')) + '</div>' : '')
@@ -86824,6 +86850,11 @@ body.st-tour-on .tab.active{background:transparent !important;border-color:#2a2a
       if(!b){ if(e.target === o) close(); return; }
       var a = b.getAttribute('data-sps');
       if(a === 'close'){ close(); return; }
+      if(a === 'clkeep' || a === 'clrm'){ var cx = o.querySelector('[data-sps-cloud]');
+        if(a === 'clkeep') window.__stCloudBreach.keep(S.accountId);
+        else if(b.dataset.sure !== '1'){ b.dataset.sure = '1'; b.textContent = T('Press again to remove', 'Pulsa otra vez para quitarlo'); return; }
+        else window.__stMt5c.cloudRm(cb.id);
+        if(cx) cx.innerHTML = '<p class="sps-end">' + (a === 'clkeep' ? T('It stays in the cloud.', 'Se queda en la nube.') : T('Removed from the cloud.', 'Quitado de la nube.')) + '</p>'; return; }
       if(a === 'how') showReview(S, 'fail', { preview: !!opts.preview, sample: !!opts.sample, over: true });
     });
     onKey = function(e){ if(e.key === 'Escape'){ e.stopPropagation(); close(); } };

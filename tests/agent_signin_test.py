@@ -139,6 +139,34 @@ _acc = {'id': 'abad', 'login': 9000022, 'server': 'Bad;name$(id)'}
 expect('a server name that could reach a shell is refused', ns['seek'](_acc) is False and not _started, _started)
 ns['seeking'].clear()
 
+# 22 Dec 2026: an archived account leaves only on the broker's fresh "0 positions, 0 orders" (leave()).
+def SYNC(l, p, o): return "RM\t0\t05:02:57.274\tNetwork\t'%s': terminal synchronized with X Ltd: %d positions, %d orders, 167 symbols, 0 spreads" % (l, p, o)
+def DEAL(l): return "AA\t0\t06:00:00.000\tTrades\t'%s': deal #1 buy 1 EURUSD at 1.1 done" % l
+posts, answer = [], {'gone': True}
+ns['api'] = lambda m, body=None, query='': (posts.append(body), dict(answer))[1]
+def go(login, lines, leaving=True, **extra):
+    terminal(login, {'20261104': lines}); posts.clear(); calls['report'].clear(); calls['stop'].clear()
+    acc = {'id': 'a%s' % login, 'login': login, 'server': 'Broker-Trade', 'leaving': leaving}
+    s = {'started': time.time() - 300, 'proc': None, 'fails': 0, 'next': 0}; s.update(extra); ns['state'][acc['id']] = s
+    ns['check'](acc); return s, len(calls['stop']), list(posts), list(calls['report'])
+L = 9000031
+s, st, po, rep = go(L, [START, AUTH(L), SYNC(L, 0, 0)], leaving=False)
+expect('not archived: nothing asked, nothing stopped', st == 0 and not po and is_running(rep), (st, po, rep))
+s, st, po, rep = go(L, [START, AUTH(L), SYNC(L, 0, 0)])
+expect('archived: MT5 is started again for a fresh count, not removed on the old one', st == 1 and not po and s.get('leave_ask'), (st, po, s))
+s, st, po, rep = go(L, [START, AUTH(L)], leave_ask=True)
+expect('...the count not in yet: it waits', st == 0 and not po and s.get('leave_ask') and is_running(rep), (st, po, s))
+s, st, po, rep = go(L, [START, AUTH(L), SYNC(L, 0, 0)], leave_ask=True)
+expect('...0 positions, 0 orders: gone, and its MT5 stopped', st == 1 and po and po[0]['op'] == 'gone', (st, po))
+for name, ls in (('a position open', [SYNC(L, 1, 0)]), ('an order waiting', [SYNC(L, 0, 1)]), ('a trade made since', [SYNC(L, 0, 0), DEAL(L)])):
+    s, st, po, rep = go(L, [START, AUTH(L)] + ls, leave_ask=True)
+    expect('...%s: it stays, running, asked again in a day' % name, st == 0 and not po and s['leave_next'] > time.time() + 80000 and is_running(rep), (st, po, s))
+s, st, po, rep = go(L, [START, AUTH(L), SYNC(L, 2, 0)])
+expect('the broker already said 2 positions: its MT5 is not even restarted', st == 0 and not po and is_running(rep), (st, po))
+answer['gone'] = False
+s, st, po, rep = go(L, [START, AUTH(L), SYNC(L, 0, 0)], leave_ask=True)
+expect('unarchived meanwhile (the database says no): it stays', st == 0 and is_running(rep) and s['leave_next'] > time.time(), (st, s))
+
 shutil.rmtree(T, ignore_errors=True)
 print('\n%d checks, %d failed' % (len(ok), ok.count(False)))
 sys.exit(0 if all(ok) else 1)
