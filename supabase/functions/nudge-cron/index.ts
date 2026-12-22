@@ -69,6 +69,22 @@ Deno.serve(async (req) => {
   }
 });
 
+// The server agent reports in English (cloud/agent/st_agent.py): its words for a Spanish member (22 Dec 2026). The app has the same (window.__stCloudMsg).
+function cloudMsgEs(m: string): string {
+  const s = String(m || ""), x = (re: RegExp) => s.match(re) || [];
+  let g = x(/^MT5 could not sign in \((.*)\):/);
+  if (g[0]) return `MT5 no pudo iniciar sesión (${/^invalid account$/i.test(g[1]) ? "cuenta no válida" : g[1]}): revisa el login, la contraseña y el servidor; después quita la cuenta y vuelve a añadirla.`;
+  if (/^The EA stopped answering/.test(s)) return "El EA dejó de responder; MT5 se está reiniciando.";
+  if (/^The password could not be read/.test(s)) return "No se pudo leer la contraseña. Quita la cuenta y vuelve a añadirla.";
+  if (/^MT5 is starting/.test(s)) return "MT5 está arrancando.";
+  if (/^Opening your new charts/.test(s)) return "Abriendo tus gráficos nuevos.";
+  g = x(/server list was updated: starting MT5 again for (.+)$/); if (g[0]) return `Lista de servidores actualizada: reiniciando MT5 para ${g[1]}.`;
+  g = x(/^(.+) is not letting anyone sign in right now \((.*)\)/); if (g[0]) return `${g[1]} no deja iniciar sesión a nadie ahora mismo (${g[2]}). MT5 sigue intentándolo.`;
+  g = x(/^Looking for (.+) in MT5's broker search/); if (g[0]) return `Buscando ${g[1]} en el buscador de brókers de MT5. Tarda un minuto o dos.`;
+  g = x(/^MT5 has not reached the server (.+) yet\./); if (g[0]) return `MT5 aún no ha llegado al servidor ${g[1]}. Comprueba que está escrito exactamente como lo muestra tu bróker (en MT5: Archivo > Conectar a cuenta de trading), quita la cuenta y añádela otra vez.`;
+  return s;
+}
+
 /* Cloud MT5's alarm (23 Oct 2026, Nestor: "yes start 2"). st_minute_tick posts { mode:"cloud" } only when
    st_cloud_watch_due() finds something to say. The server's agent reports each account every minute, so a status
    older than 4 minutes means the server (or its agent) stopped; 'error' is the agent's own report (the EA went
@@ -97,7 +113,7 @@ async function cloudWatch() {
     } else if (r.status === "error" && r.alert_state !== "error") {
       next = "error";
       title = es ? `MT5 ${r.login} en la nube: un problema` : `Cloud MT5 ${r.login}: a problem`;
-      text = r.status_msg || (es ? "Mira Ajustes > Cuentas." : "See Settings > Accounts.");
+      text = (es ? cloudMsgEs(r.status_msg) : r.status_msg) || (es ? "Mira Ajustes > Cuentas." : "See Settings > Accounts.");
     } else if (r.alert_state && r.status === "running" && now - at < 2 * 60000) {
       next = null;
       title = es ? `MT5 ${r.login} en la nube funciona otra vez` : `Cloud MT5 ${r.login} is running again`;

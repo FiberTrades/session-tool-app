@@ -18,11 +18,12 @@
       var run = function () { var r = DB.filter(function (x) { return f.every(function (g) { return g(x); }); }).sort(function (a, b) { return a.at < b.at ? 1 : -1; });
         if (up) { updates.push(r.length); r.forEach(function (x) { Object.assign(x, up); }); return { error: null }; }
         return head ? { count: r.length, data: null, error: null } : { data: r.slice(0, lim).map(function (x) { return Object.assign({}, x); }), error: null }; };
-      o.select = function (c, p) { head = !!(p && p.head); return o; }; o.update = function (p) { up = p; return o; }; o.order = function () { return o; }; o.eq = function () { return o; };
+      o.select = function (c, p) { head = !!(p && p.head); return o; }; o.update = function (p) { up = p; return o; }; o.order = function () { return o; }; o.eq = function (k, v) { if (k === 'kind') f.push(function (x) { return x.kind === v; }); return o; };
       o.is = function (k) { f.push(function (x) { return x[k] == null; }); return o; }; o.lt = function (k, v) { f.push(function (x) { return x[k] < v; }); return o; };
       o.limit = function (n) { lim = n; return o; }; o.then = function (a, b) { return Promise.resolve(run()).then(a, b); }; return o; };
     var weekAsk = [];
     window.__stSB.from = function (t) { if (t === 'member_notifications') return table(); if (t === 'weekly_summaries') { var c = { select: function () { return c; }, is: function (k) { weekAsk.push(k); return c; }, order: function () { return c; }, limit: function () { return Promise.resolve({ data: [] }); } }; weekAsk.push('ask'); return c; } return realFrom(t); };
+    STCloud.getData().settings.newsSeen = '9999-01-01'; window.__stWhatsNew.paint();   // no update waiting: it opens on Notifications (whatsnew_e2e has the other way)
     var D = STCloud.getData(); D.currentSeries.push({ id: 'bt1', accountId: (D.accounts[0] || {}).id, symbol: 'EUR/USD', type: 'Buy', result: 'Win', r: 2, pips: 20, mt5Ticket: 700100200, date: new Date().toISOString() });
     add(0.01, 'trade', 'Target hit on your EURUSD long: +£500.00 · +2.0R', { rule: 'tr_tp', ticket: '700100200', sym: 'EURUSD' });
     add(0.02, 'alert', 'EUR/USD crossed 1.08500 <b>x</b>', { sym: 'EURUSD' }, 'Price alert');
@@ -57,13 +58,22 @@
     window.__stJournalPulled = true; await W(1600); weekAsk.length = 0;   // the app's own first look has gone by
     await tapRow(4); ok('the weekly summary opens its card again, read or not', $('.tab.active').dataset.page === 'bias' && weekAsk.join() === 'ask', weekAsk);
     await tapRow(5); ok('news opens the calendar', $('.tab.active').dataset.page === 'bias' && !$('#econ-calendar').classList.contains('econ-collapsed'));
+    var F = function (k) { return pop.querySelector('[data-nbf="' + k + '"]'); };
+    btn.click(); await W(200); F('nudge').click(); await W(300);
+    ok('the Nudges button: only nudges, its button lit', rs().length === 1 && /outside your session/.test(rs()[0].textContent) && F('nudge').getAttribute('aria-pressed') === 'true' && F('').getAttribute('aria-pressed') === 'false', rs().length);
+    F('trade').click(); await W(300); pop.querySelector('.nb-more').click(); await W(300);
+    ok('Trades, then Show older: all 46, trades only', rs().length === 46 && !/red news/.test(pop.textContent), rs().length);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await W(300); btn.click(); await W(200);
+    ok('opened again it starts at All', F('').getAttribute('aria-pressed') === 'true' && rs().length === 40, rs().length);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await W(100);
     btn.click(); await W(200); ok('opened again: nothing marked new', !pop.querySelector('.nb-row.new'));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); ok('Esc closes it', pop.hidden);
     btn.click(); await W(100); document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); ok('a press outside closes it', pop.hidden);
     add(0, 'trade', 'New one', {}); await window.__stBell.load(); ok('one more arrives: 1', n.textContent === '1' && !n.hidden, n.textContent);
     document.body.classList.add('mentor-viewing'); ok("a mentor's view has no bell", getComputedStyle(btn).display === 'none'); document.body.classList.remove('mentor-viewing');
     document.documentElement.lang = 'es'; DB.length = 0; await window.__stBell.load(); btn.click(); await W(200);
-    ok('empty, in Spanish', /Aún no hay nada/.test(pop.textContent) && /Notificaciones/.test(pop.textContent) && n.hidden, pop.textContent); document.documentElement.lang = 'en';
+    ok('empty, in Spanish', /Aún no hay nada/.test(pop.textContent) && /NotificacionesTodo|Notificaciones.*Todo.*Operaciones.*Avisos.*Alertas.*Noticias/.test(pop.textContent) && n.hidden, pop.textContent);
+    ok('the cloud messages have Spanish too', /no pudo iniciar sesión \(cuenta no válida\)/.test(window.__stCloudMsg('MT5 could not sign in (Invalid account): check the login, password and server, then remove and add the account again.')) && /dejó de responder/.test(window.__stCloudMsg('The EA stopped answering; MT5 is being started again.')) && /servidor X-Y\. Comprueba/.test(window.__stCloudMsg('MT5 has not reached the server X-Y yet. Check it is written exactly as your broker shows it (in MT5: File > Login to Trade Account), then remove the account and add it again.'))); document.documentElement.lang = 'en';
     window.currentUser = null; window.__stBell.tick(); ok('signed out again: the bell and its list go', btn.hidden && pop.hidden);
     window.__stSB.from = realFrom; window.__stLC.open = realOpen; window.__stLcAllowed = realAll;
   } catch (e) { ok('test ran', false, String(e && e.stack || e)); }
