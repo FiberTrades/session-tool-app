@@ -38,7 +38,9 @@
     var n = btn.querySelector('.nb-n'), g = tv.getBoundingClientRect(), b = btn.getBoundingClientRect();
     ok('signed in: the bell shows 3 new', !btn.hidden && n.textContent === '3' && !n.hidden, n.textContent);
     ok('it sits just before Bloomberg TV, on its line, at the right', g.left >= b.right - 1 && g.left - b.right < 24 && Math.abs(g.right - $('.brand-row').getBoundingClientRect().right) < 1.5 && Math.abs((b.top + b.height / 2) - (g.top + g.height / 2)) < 2, [b.right, g.left, g.top, b.top]);
-    tv.hidden = true; await W(200); ok('the TV open (its button gone): the bell takes the right end', Math.abs(btn.getBoundingClientRect().right - 4 - $('.brand-row').getBoundingClientRect().right) < 1.5, btn.getBoundingClientRect().right); tv.hidden = false;
+    var c1 = getComputedStyle(btn), c2 = getComputedStyle(tv), c3 = getComputedStyle($('.scope-picker-btn'));
+    ok('in a box like the ones beside it: same height, line and corners', [c2, c3].every(function (c) { return c.height === c1.height && c.borderTopColor === c1.borderTopColor && c.borderTopWidth === c1.borderTopWidth && c.borderTopLeftRadius === c1.borderTopLeftRadius; }), [c1.height, c2.height, c3.height, c1.borderTopLeftRadius, c3.borderTopLeftRadius]);
+    tv.hidden = true; await W(200); ok('the TV open (its button gone): the bell takes the right end', Math.abs(btn.getBoundingClientRect().right - $('.brand-row').getBoundingClientRect().right) < 1.5, btn.getBoundingClientRect().right); tv.hidden = false;
     btn.click(); await W(300);
     var pop = $('#nb-pop'), rs = function () { return [].slice.call(pop.querySelectorAll('.nb-row')); };
     var gap = function () { return pop.getBoundingClientRect().top - btn.getBoundingClientRect().bottom; }, g0 = gap(), t0 = pop.getBoundingClientRect().top, tall = document.createElement('div');
