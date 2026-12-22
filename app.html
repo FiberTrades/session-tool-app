@@ -27926,6 +27926,21 @@ try {
     try { if (typeof bumpGreetingNonce === 'function') bumpGreetingNonce(); } catch (e) {}
     try { if (typeof renderBiasGreeting === 'function') renderBiasGreeting(); } catch (e) {}
   }
+  // Trades in the reviews the question is about to clear that were never saved to the Series of 10; a trade and its copies count once.
+  function _newDayUnsaved() {
+    var seen = {}, n = 0;
+    try {
+      var saved = _savedMt5Tickets();
+      _reviewSlotsArr().forEach(function (r) {
+        if (!r || _reviewIsTodaysWork(r)) return;
+        (Array.isArray(r.trades) ? r.trades : []).forEach(function (t) {
+          if (!t || !t.result || (t.seriesId && findTradeById(t.seriesId)) || (t.mt5Ticket && saved[String(t.mt5Ticket)])) return;
+          var k = t.ideaId ? 'i' + t.ideaId : 't' + (t.id || n); if (seen[k]) return; seen[k] = 1; n++;
+        });
+      });
+    } catch (e) {}
+    return n;
+  }
   function showNewDaySessionPrompt() {
     if (!_pendingNewDaySession) return;
     /* Not on the sign-in screen, and not before this account's journal is in from the cloud: the copy on the device can be
@@ -27950,6 +27965,14 @@ try {
                                             : ('This clears the bias and review from ' + _lbl + '. Your saved Series of 10 trades won\u2019t be affected.');
         else _bodyEl.textContent = _es ? 'Ha comenzado un nuevo d\u00eda. Tus operaciones guardadas en la Serie de 10 no se ver\u00e1n afectadas.'
                                        : 'A new day has started. Your saved Series of 10 trades won\u2019t be affected.';
+        // It said only that SAVED trades are safe, and Monday's unsaved winner went with a Yes (22 Dec 2026).
+        var _un = _newDayUnsaved();
+        if (_un) {
+          var _w = document.createElement('b'); _w.id = 'new-session-unsaved'; _w.style.cssText = 'display:block;margin-top:12px;color:var(--text);';
+          _w.textContent = _es ? (_un === 1 ? 'Hay 1 operaci\u00f3n sin guardar en esa revisi\u00f3n. Pulsa No para guardarla primero.' : 'Hay ' + _un + ' operaciones sin guardar en esa revisi\u00f3n. Pulsa No para guardarlas primero.')
+                               : (_un === 1 ? '1 trade in that review isn\u2019t saved yet. Press No to save it first.' : _un + ' trades in that review aren\u2019t saved yet. Press No to save them first.');
+          _bodyEl.appendChild(_w);
+        }
       }
     } catch (e) {}
     try { if (document.body.classList.contains('mentor-viewing')) return; } catch (e) {}
@@ -55305,7 +55328,10 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
       Promise.resolve(window.STCloud.pullInbox()).then(res => {
         _autoSyncPromptInFlight = false;
         if (!res || res.error) return;
-        const rows = (res.data || []).filter(r => !r.consumed_at);   // ignore already-imported rows (match the import dialog)
+        // Ignore already-imported rows, except a trade put back on the import list (its review was cleared before it was saved): the import dialog
+        // offered it and this prompt did not, so a cleared winner went unnoticed for a day (22 Dec 2026, Nestor: "i am missing a winner trade").
+        const _again = new Set((data.mt5ForceOffer || []).map(String));
+        const rows = (res.data || []).filter(r => !r.consumed_at || _again.has(String(r.ticket)));
         if (!rows.length) return;
         // Match the manual import: judge "already in your log" by what a logged trade actually
         // WEARS, not the imported-ledger (includeLedger=false), so a trade the pairing step
@@ -55621,6 +55647,27 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
   // a tab nobody is looking at does not ask; it asks the moment it is looked at again
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { try { _liveCloseWatch(); } catch (e) {} } });
 
+  // Out of renderMt5Excluded since 22 Dec 2026: it returned before this line with nothing to list, and a review cleared then lost its trades for good.
+  // Lift every local lock on a ticket so the importer will offer it again. Shared, because
+  // clearing a session has to do exactly this for the synced trades it discards, and doing it
+  // piecemeal is what made a discarded trade unrecoverable by hand: the tab's in-memory copy
+  // pushes the dismissal straight back unless the write goes through setData.
+  window.__stMt5Relist = function (tickets) {
+    try {
+      var list = (Array.isArray(tickets) ? tickets : [tickets]).map(String).filter(Boolean);
+      if (!list.length) return 0;
+      var d = window.STCloud.getData ? window.STCloud.getData()
+                                     : JSON.parse(localStorage.getItem(window.STCloud.STORAGE_KEY));
+      if (!d) return 0;
+      d.mt5UserDismissed   = (d.mt5UserDismissed   || []).filter(function (x) { return list.indexOf(String(x)) < 0; });
+      d.mt5ImportedTickets = (d.mt5ImportedTickets || []).filter(function (x) { return list.indexOf(String(x)) < 0; });
+      d.mt5ForceOffer      = (d.mt5ForceOffer      || []).filter(function (x) { return list.indexOf(String(x)) < 0; }).concat(list);
+      if (d.mt5ForceOffer.length > 500) d.mt5ForceOffer = d.mt5ForceOffer.slice(-500);
+      window.STCloud.setData(d);
+      try { list.forEach(function (x) { delete _autoSyncPromptedTickets[x]; }); } catch (e) {}   // waiting again: the prompt may say so again
+      return list.length;
+    } catch (e) { return 0; }
+  };
   // ----- Broker trades not in the journal: list them, and put them back -----
   function renderMt5Excluded() {
     const wrap = document.getElementById('mt5-excluded-wrap');
@@ -55689,25 +55736,6 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
         + acts
         + '</div>';
     }).join('');
-    // Lift every local lock on a ticket so the importer will offer it again. Shared, because
-    // clearing a session has to do exactly this for the synced trades it discards, and doing it
-    // piecemeal is what made a discarded trade unrecoverable by hand: the tab's in-memory copy
-    // pushes the dismissal straight back unless the write goes through setData.
-    window.__stMt5Relist = function (tickets) {
-      try {
-        var list = (Array.isArray(tickets) ? tickets : [tickets]).map(String).filter(Boolean);
-        if (!list.length) return 0;
-        var d = window.STCloud.getData ? window.STCloud.getData()
-                                       : JSON.parse(localStorage.getItem(window.STCloud.STORAGE_KEY));
-        if (!d) return 0;
-        d.mt5UserDismissed   = (d.mt5UserDismissed   || []).filter(function (x) { return list.indexOf(String(x)) < 0; });
-        d.mt5ImportedTickets = (d.mt5ImportedTickets || []).filter(function (x) { return list.indexOf(String(x)) < 0; });
-        d.mt5ForceOffer      = (d.mt5ForceOffer      || []).filter(function (x) { return list.indexOf(String(x)) < 0; }).concat(list);
-        if (d.mt5ForceOffer.length > 500) d.mt5ForceOffer = d.mt5ForceOffer.slice(-500);
-        window.STCloud.setData(d);
-        return list.length;
-      } catch (e) { return 0; }
-    };
     list.querySelectorAll('.mt5-exc-restore').forEach(btn => {
       btn.addEventListener('click', () => {
         const tk = String(btn.dataset.ticket || '');
