@@ -45,11 +45,14 @@
     tv.hidden = true; await W(200); ok('the TV open (its button gone): the bell takes the right end', Math.abs(btn.getBoundingClientRect().right - $('.brand-row').getBoundingClientRect().right) < 1.5, btn.getBoundingClientRect().right); tv.hidden = false;
     btn.click(); await W(300);
     var pop = $('#nb-pop'), rs = function () { return [].slice.call(pop.querySelectorAll('.nb-row')); };
-    var gap = function () { return pop.getBoundingClientRect().top - btn.getBoundingClientRect().bottom; }, g0 = gap(), t0 = pop.getBoundingClientRect().top, tall = document.createElement('div');
-    tall.style.height = '3000px'; document.body.appendChild(tall); window.scrollTo(0, 400); await W(300);
-    ok('scrolling the page: the box goes up with the bell', Math.abs(g0 - 8) < 1.5 && Math.abs(gap() - g0) < 1.5 && Math.abs(t0 - pop.getBoundingClientRect().top - 400) < 2, [g0, gap(), t0, pop.getBoundingClientRect().top]);
-    window.dispatchEvent(new Event('resize')); await W(100); ok('and a resize while scrolled leaves it there', Math.abs(gap() - g0) < 1.5, gap());
-    window.scrollTo(0, 0); tall.remove(); await W(200);
+    if (innerWidth > 560) {
+      var mid = function () { var p = pop.getBoundingClientRect(); return Math.abs((p.left + p.right) / 2 - document.documentElement.clientWidth / 2) < 9 && Math.abs((p.top + p.bottom) / 2 - innerHeight / 2) < 1.5 && p.width === 520; };
+      var h0 = pop.offsetHeight; ok('it opens in the middle of the app, 520 wide', mid(), pop.getBoundingClientRect().toJSON());
+      pop.querySelector('[data-nbv="w"]').click(); await W(300); ok("What's new: same place, same size", mid() && pop.offsetHeight === h0, pop.offsetHeight); pop.querySelector('[data-nbv="n"]').click(); await W(200);
+    } else {
+      var gap = function () { return pop.getBoundingClientRect().top - btn.getBoundingClientRect().bottom; };
+      ok('phone: under the bell, the width of the screen', Math.abs(gap() - 8) < 1.5 && Math.abs(pop.getBoundingClientRect().left - 12) < 1 && Math.abs(pop.offsetWidth - innerWidth + 24) < 1, [gap(), pop.offsetWidth]);
+    }
     var bg = $('#nb-bg'), bs = getComputedStyle(bg), ms = getComputedStyle($('#settings-modal-bg')), br = bg.getBoundingClientRect();
     ok('the app behind dims and blurs as behind Settings', !bg.hidden && bs.backgroundColor === ms.backgroundColor && bs.backdropFilter === ms.backdropFilter && br.width >= document.documentElement.clientWidth && document.elementFromPoint(5, innerHeight - 5) === bg, [bs.backgroundColor, bs.backdropFilter]);
     var wh = function (el) { var e = new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }); el.dispatchEvent(e); return e.defaultPrevented; };
@@ -89,6 +92,7 @@
     document.body.classList.add('mentor-viewing'); ok("a mentor's view has no bell", getComputedStyle(btn).display === 'none'); document.body.classList.remove('mentor-viewing');
     document.documentElement.lang = 'es'; DB.length = 0; await window.__stBell.load(); btn.click(); await W(200);
     ok('empty, in Spanish', /Aún no hay nada/.test(pop.textContent) && /NotificacionesTodo|Notificaciones.*Todo.*Operaciones.*Avisos.*Alertas.*Noticias/.test(pop.textContent) && n.hidden, pop.textContent);
+    var nn = pop.querySelector('.nb-none').getBoundingClientRect(), nl = pop.querySelector('.nb-list').getBoundingClientRect(); ok('PC: the empty message sits in the middle of the list', innerWidth <= 560 || (Math.abs((nn.left + nn.right) / 2 - (nl.left + nl.right) / 2) < 2 && Math.abs((nn.top + nn.bottom) / 2 - (nl.top + nl.bottom) / 2) < 45), [nn.top, nn.bottom, nl.top, nl.bottom]);
     ok('the cloud messages have Spanish too', /no pudo iniciar sesión \(cuenta no válida\)/.test(window.__stCloudMsg('MT5 could not sign in (Invalid account): check the login, password and server, then remove and add the account again.')) && /dejó de responder/.test(window.__stCloudMsg('The EA stopped answering; MT5 is being started again.')) && /servidor X-Y\. Comprueba/.test(window.__stCloudMsg('MT5 has not reached the server X-Y yet. Check it is written exactly as your broker shows it (in MT5: File > Login to Trade Account), then remove the account and add it again.'))); document.documentElement.lang = 'en';
     window.currentUser = null; window.__stBell.tick(); ok('signed out again: the bell and its list go', btn.hidden && pop.hidden);
     window.__stSB.from = realFrom; window.__stLC.open = realOpen; window.__stLcAllowed = realAll;
