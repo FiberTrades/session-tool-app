@@ -47,7 +47,7 @@
     ok('no New labels on a first look', !document.querySelector('#wn-days .wn-new'), '');
     ok('opening it marks the newest day seen', data.settings.newsSeen === E[0].date, data.settings.newsSeen);
     ok('and the dots go', hid('wn-bell-dot') && hid('wn-tab-dot'), '');
-    ok('a link to the public page', !!document.querySelector('#wn-days .wn-intro a[href="/whats-new.html"]'), '');
+    ok('no line about the public page above the list (Nestor, 22 Dec 2026)', !document.querySelector('#wn-days a') && !document.querySelector('#wn-days .wn-intro'), '');
     // a member who last looked a few days ago sees New on the days since
     var prev = E[Math.min(3, E.length - 1)].date;
     data.settings.newsSeen = prev; window.__stWhatsNew.paint();
@@ -62,7 +62,6 @@
       var d0 = document.querySelector('#wn-days .wn-day');
       ok('Spanish: the lines are Spanish', d0 && d0.textContent.indexOf(E[0].es[0]) >= 0, d0 && d0.textContent.slice(0, 80));
       window.__stBell.close(); window.__stBell.open(); await W(300); ok('Spanish: the tab is Novedades', /Novedades/.test(nav().textContent), nav().textContent); nav().click(); await W(500);
-      ok('Spanish: the link goes to the Spanish page', !!document.querySelector('#wn-days .wn-intro a[href="/whats-new-es.html"]'), '');
       window.setLanguage('en'); await W(300);
     }
     // the public pages and the landing link
