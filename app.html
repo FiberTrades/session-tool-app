@@ -53776,8 +53776,16 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
       t = String(t || '').replace(/<[^>]*>/g, ' ');
       return /(today'?s|this|the|your|my) (london |new york |ny |asia |asian |tokyo |sydney )?(session|trading day|trading)('s| is| has| was)?( been| now| already| officially)? (done|over|closed|finished|wrapped|complete|in the books|behind you)|\b(session|trading)( is| has been| was)? (done|over|closed|finished|wrapped( up)?) (for )?today|day'?s (done|over) |sesi[oó]n (de hoy )?(ya )?(est[aá] |ha )?(terminad|cerrad|acabad|finalizad|hech)|(hoy|el d[ií]a de trading) (ya )?(termin|se acab|se cerr)/i.test(t);
     }
+    /* The AI talking ABOUT the request instead of writing the line (22 Dec 2026: "I appreciate the detailed brief, but I
+       need to flag a mismatch: the line you've given me ... Per my instructions, I"). A greeting is one paragraph and
+       never mentions its own line, brief or instructions. */
+    function _greetIsMeta(t) {
+      t = String(t || '').trim();
+      if (/\n\s*\n/.test(t)) return true;
+      return /(seed line|(the|this|your) (greeting )?line (you|is about|does|doesn|itself|provided|above)|line you('ve| have)? (given|gave|provided|sent|shared)|(per|following|given|based on) (my|your|the) instructions|my instructions|detailed brief\b|flag (a|the|one) (mismatch|conflict|issue|problem|contradiction)|(should|need to|i'?ll|can|to) (rewrite|rephrase|reword)( (it|this|that|(the|this|your) (line|greeting)))?\s*([.,;:]|$)|here'?s (the|a|your) (rewritten|rephrased|reworded)|(rewritten|rephrased|reworded) (line|version|greeting)|context you('ve| have)? (added|given|provided|gave)|(la|esta) (l[ií]nea|frase) (que me (has |diste)|no menciona|original|proporcionada)|(mis|tus|las) instrucciones|(l[ií]nea|frase|versi[oó]n) (reescrita|reformulada)|debo (reescribir|reformular)|contexto que (has|me))/i.test(t.replace(/\u2019/g, "'"));
+    }
     function _greetBadNow(t) {
-      if (_greetIsBad(t)) return true;
+      if (_greetIsBad(t) || _greetIsMeta(t)) return true;
       try { if (!(typeof _sessionsDoneToday === 'function' && _sessionsDoneToday()) && _greetClaimsDone(t)) return true; } catch (e) {}
       return false;
     }
@@ -53964,11 +53972,16 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
               : ' IMPORTANT CONTEXT: the session TODAY has not finished yet. If the line mentions a loss, a red day, a rough session or any result, it refers to a PREVIOUS session (yesterday, or my last trading day) — NEVER attribute it to today. If you name the day at all, "yesterday" is the correct one.';
           }
         } catch (_e) {}
+        /* A note about the line may only be sent when the line really carries it. On 22 Dec 2026 a challenge was passed
+           after "You won by waiting" was drawn: the request said "this line celebrates passing a prop firm phase",
+           and the AI answered by pointing out the mismatch - which was shown as Nestor's greeting. */
+        var _flat = function (x) { return String(x || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); };
+        var _seedHas = function (x) { x = _flat(x); return !!x && _flat(seed).indexOf(x) >= 0; };
         /* The quarter line must survive the rewrite: it is the point of the greeting that day. */
         var _qClause = '';
         try {
           var _qd = (surface === 'bias' && typeof window.__stQuarterDay === 'function') ? window.__stQuarterDay() : null;
-          if (_qd) {
+          if (_qd && typeof window.__stQuarterNotice === 'function' && _seedHas(window.__stQuarterNotice(lang === 'es'))) {
             var _qEs = ['primer', 'segundo', 'tercer', 'cuarto'][_qd.q - 1];
             _qClause = (lang === 'es')
               ? (' CONTEXTO IMPORTANTE: hoy es el ' + (_qd.kind === 'start' ? 'primer' : 'último') + ' día de trading del ' + _qEs + ' trimestre de ' + _qd.y + '. Mantenlo en la línea: es lo principal de hoy.')
@@ -53980,6 +53993,7 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
         var _propClause = '';
         try {
           var _pe = (surface === 'bias' && typeof window.__stPropEvents === 'function') ? window.__stPropEvents()[0] : null;
+          if (_pe && !(typeof window.__stPropEventLine === 'function' && _seedHas(window.__stPropEventLine(lang === 'es')))) _pe = null;
           if (_pe && _pe.kind === 'failed') {
             _propClause = (lang === 'es')
               ? ' CONTEXTO IMPORTANTE: esta línea trata de una cuenta de prop firm que acaba de perder (rompió un límite de la firma). Sé COMPRENSIVO y cálido, NUNCA duro, contundente ni exigente aquí, aunque sea una pérdida: nada de "hazte responsable" ni sermones. Mantén la cuenta, el día, la operación y las cifras, y el mensaje de que es un resultado y no lo que soy como trader.'
@@ -54002,7 +54016,7 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
           reply = String(reply || '').replace(/^["'\s]+|["'\s]+$/g, '');
           // Empty, OR a meta/clarification ("I don't have your line, paste it…") → don't cache or show it;
           // fall back to the rule-based seed we already have.
-          if (!reply || _greetBadNow(reply)) { _unthink(); return; }
+          if (!reply || _greetBadNow(reply) || reply.length > Math.max(260, seed.length * 2)) { _unthink(); return; }
           var out = esc(reply);
           var nm = (typeof data !== 'undefined' && data.userName) ? String(data.userName).trim() : '';
           if (nm) out = out.split(esc(nm)).join('<span class="greet-name">' + esc(nm) + '</span>');
