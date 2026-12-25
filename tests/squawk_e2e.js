@@ -32,13 +32,17 @@
     ok('...edge to edge, and the page is not wider for it', Math.abs(r.width - document.documentElement.clientWidth) <= 1 && document.documentElement.scrollWidth <= innerWidth + 1, [r.width, document.documentElement.scrollWidth]);
     ok('only what is new is on it, its marks shown as text', txt() === 'Fed <b>leaves</b> rates unchanged' && !$('sq-line').querySelector('b'), txt());
     ok('red', getComputedStyle(bar).backgroundColor === 'rgb(185, 28, 28)', getComputedStyle(bar).backgroundColor);
-    var tr = document.querySelector('.sq-track'), x0 = tr.getBoundingClientRect(); await W(1000); var x1 = tr.getBoundingClientRect();
-    ok('it moves left like the ticker, and fills the line to the end', x0.left - x1.left > 30 && x0.left - x1.left < 110 && x1.width - parseFloat(tr.style.getPropertyValue('--sq-w')) >= $('sq-line').clientWidth - 1, [x0.left - x1.left, x1.width, $('sq-line').clientWidth]);
+    var tr = document.querySelector('.sq-track'), x0 = tr.getBoundingClientRect(), an = tr.getAnimations()[0], a0 = an.currentTime; await W(1000); var x1 = tr.getBoundingClientRect(), v = (x0.left - x1.left) / ((an.currentTime - a0) / 1000);
+    ok('it moves left like the ticker, and fills the line to the end', v > 25 && v < 65 && x1.width - parseFloat(tr.style.getPropertyValue('--sq-w')) >= $('sq-line').clientWidth - 1, [v, x0.left - x1.left, x1.width, $('sq-line').clientWidth]);
+    var it = document.querySelectorAll('.sq-i'), bar1 = getComputedStyle(it[0], '::after');
+    ok('each is a link to the page it came from, in a new tab', it[0].tagName === 'A' && it[0].href === 'https://www.federalreserve.gov/z' && it[0].target === '_blank' && /noopener/.test(it[0].rel) && /Open the source: Federal Reserve/.test(it[0].title), it[0].outerHTML);
+    ok('a thin bar between two, as on the ticker', bar1.width === '1px' && parseFloat(bar1.height) > 18 && it.length > 1, [bar1.width, bar1.height, it.length]);
+    ok('the repeats are out of the keyboard and screen readers', it[0].getAttribute('aria-hidden') === null && it[1].getAttribute('tabindex') === '-1');
     ok('the speaker is off to begin with, and nothing was read out', !Q.voice() && said.length === 0, said);
-    $('sq-line').click(); await W(100);
+    $('sq-more').click(); await W(100);
     var rows = Array.from(document.querySelectorAll('#sq-list .sq-row')), lr = $('sq-list').getBoundingClientRect();
     ok('pressed: the last 24 hours, newest first, headlines and figures', !$('sq-list').hidden && rows.length === 4 && /leaves/.test(rows[0].textContent) && /Fed releases/.test(rows[1].textContent) && /UK GDP m\/m 0\.1% \(forecast 0\.2%\)/.test(rows[2].textContent) && /ECB keeps/.test(rows[3].textContent), rows.map(function (x) { return x.textContent; }));
-    ok('a headline opens its source in a new tab; a bad address is no link', rows[0].tagName === 'A' && rows[0].target === '_blank' && /noopener/.test(rows[0].rel) && rows[3].tagName === 'DIV');
+    ok('a headline opens its source in a new tab; a bad address is no link', rows[0].tagName === 'A' && rows[0].target === '_blank' && /noopener/.test(rows[0].rel) && !/javascript/i.test(rows[3].href));
     ok('the list fits the screen and nothing covers it', lr.left >= 0 && lr.right <= innerWidth && (function () { var e = document.elementFromPoint(lr.left + 60, lr.top + 25); return !!(e && e.closest('#sq-list')); })(), [lr.left, lr.right, innerWidth]);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); ok('Escape closes it', $('sq-list').hidden);
     $('sq-voice').click(); await W(50); ok('the speaker: on, and it says so', Q.voice() && /Squawk on/.test(said[0]) && $('sq-voice').getAttribute('aria-pressed') === 'true', said);
@@ -49,18 +53,22 @@
     db.unshift({ id: 7, src: 'ECB', url: 'https://www.ecb.europa.eu/x', at: iso(Date.now() - 5 * 3600000), created_at: iso(Date.now()), hot: false, en: 'An older speech', es: 'Un discurso anterior' });
     await Q.pull(); await W(50); ok('one that is hours old is listed, not on the line, not read out', said.length === 1 && !/older/.test(txt()) && Q.lines().some(function (l) { return l.x === 'An older speech'; }), said);
     // the calendar
-    said.length = 0; data._calendarCache.events.push(cpi, soon); Q.tick(); await W(400);
+    said.length = 0; data._calendarCache.events.push(cpi, soon); Q.tick(); for (i = 0; i < 30 && !said.length; i++) await W(100);
     ok('red news five minutes away: first on the line, and read out with its forecast', /Now: US CPI y\/y \(forecast 2\.9%, previous 3\.0%\).*Coming up: US ISM Manufacturing PMI \(forecast 48\.9, previous -0\.3\)/.test(txt()) && said.some(function (s) { return /ISM Manufacturing PMI in five minutes\. Forecast 48\.9, previous minus 0\.3\./.test(s); }), [txt(), said.slice()]);
-    said.length = 0; cpi.actual = '3.1%'; Q.tick(); await W(400);
-    ok('the figure arrives: read out with forecast and previous', said.length === 1 && /U\.S\. CPI year on year: 3\.1%\. Forecast 2\.9%, previous 3\.0%\./.test(said[0]), said);
+    said.length = 0; cpi.actual = '3.1%'; Q.tick(); for (i = 0; i < 20 && !said.length; i++) await W(100);
+    ok('the figure arrives: read out with forecast and previous', said.length === 1 && /U\.S\. CPI year on year: 3\.1%\. Forecast 2\.9%, previous 3\.0%\./.test(said[0]), said.slice());
     ok('...and in the list', Q.lines().some(function (l) { return l.x === 'US CPI y/y 3.1% (forecast 2.9%, previous 3.0%)'; }), Q.lines().map(function (l) { return l.x; }));
+    await W(1000); Q.tick(); await W(200); var ci = Array.from(document.querySelectorAll('.sq-i')).filter(function (x) { return /US CPI/.test(x.textContent); })[0], rs = data.settings.calendarFilters.dateRange; data.settings.calendarFilters.dateRange = 'today'; renderCalendarFromCache();
+    var pin = data._calendarCache; Object.defineProperty(data, '_calendarCache', { configurable: true, enumerable: true, get: function () { return pin; }, set: function () {} });   // opening the calendar loads today's real one
+    if (ci) ci.click(); var tl = []; for (i = 0; i < 22; i++) { await W(250); tl.push(document.querySelectorAll('.econ-event').length + (document.querySelector('.econ-event.expanded') ? 'x' : '')); } var er = document.querySelector('.econ-event.expanded'), eb = er && er.getBoundingClientRect();
+    ok('a figure opens its own row in the calendar, on screen', !!ci && !!er && /CPI/.test(er.textContent) && !document.getElementById('econ-calendar').classList.contains('econ-collapsed') && eb.top > 0 && eb.bottom < innerHeight, [tl.join(' '), !!ci, er && er.textContent, eb && [eb.top, innerHeight], Array.from(document.querySelectorAll('.econ-event')).map(function (x) { return x.textContent.replace(/\s+/g, ' '); })]); data.settings.calendarFilters.dateRange = rs; window.scrollTo(0, 0); Object.defineProperty(data, '_calendarCache', { configurable: true, enumerable: true, writable: true, value: pin });
     var f0 = getCalendarFilters().countries.slice(); data.settings.calendarFilters.countries = ['EUR']; ok("only the countries picked in the calendar", !Q.lines().some(function (l) { return /CPI/.test(l.x); })); data.settings.calendarFilters.countries = f0;
     ok('units are said as words', Q.aloud('US Non-Farm 195K, -1.2B q/q') === 'U.S. Non-Farm 195 thousand, minus 1.2 billion quarter on quarter', Q.aloud('US Non-Farm 195K, -1.2B q/q'));
     window.__lang = 'es'; Q.tick(); await W(400); ok('Spanish', /A continuación: /.test(txt()) && /La Casa Blanca fija/.test(txt()), txt()); window.__lang = 'en';
     // pinned and hidden
     var st = function () { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sticky-top')); }, s1 = st();
     document.body.style.setProperty('overflow', 'visible', 'important'); document.documentElement.style.setProperty('overflow-y', 'auto', 'important'); window.scrollTo(0, 600); await W(300); ok('pinned with the ticker while the page scrolls', bar.getBoundingClientRect().top >= -1 && bar.getBoundingClientRect().top < 60, [bar.getBoundingClientRect().top, tk.getBoundingClientRect().top, tk.className, getComputedStyle(bar).position, bar.className, getComputedStyle(bar).top, data.settings.tickerSticky, bar.parentElement.tagName, getComputedStyle(bar.parentElement).overflow]); window.scrollTo(0, 0); await W(200);
-    await W(1000); $('sq-line').click(); await W(50); document.querySelector('[data-sq-hide]').click(); await W(100);
+    await W(1000); $('sq-more').click(); await W(50); document.querySelector('[data-sq-hide]').click(); await W(100);
     ok('Hide this bar: gone, remembered, and the tabs move up', bar.hidden && data.settings.squawkOn === false && Math.round(s1 - st()) === 30, [bar.hidden, s1, st()]);
     said.length = 0; db.unshift({ id: 8, src: 'ECB', url: 'https://www.ecb.europa.eu/y', at: iso(Date.now()), created_at: iso(Date.now()), hot: false, en: 'Hidden', es: 'Oculto' }); await Q.pull(); Q.tick(); ok('...and silent', said.length === 0, said);
     $('ticker-logo').click(); $('ticker-open').click(); await W(150); var sw = $('sq-onoff'), sv = $('sq-vonoff'); ok('the voice has its switch there too', sv.checked === true); ok('the switch in the ticker settings is off', !!sw && !sw.checked); sw.checked = true; sw.onchange(); await W(150);
