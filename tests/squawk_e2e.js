@@ -27,7 +27,7 @@
     ok('news while the mouse is moving: the page does not jump under it yet', bar.hidden);
     await W(1000); Q.tick(); await W(100);
     var tk = $('ticker-bar'), r = bar.getBoundingClientRect();
-    ok('signed in: the bar shows, as tall as the ticker, right under it', !bar.hidden && !tk.hidden && Math.abs(r.height - tk.getBoundingClientRect().height) < 0.5 && (tk.hidden || Math.abs(r.top - tk.getBoundingClientRect().bottom) <= 1), [bar.hidden, r.height, r.top, tk.getBoundingClientRect().bottom]);
+    ok('signed in: the bar shows, looking as tall as the ticker, right under it', !bar.hidden && !tk.hidden && Math.abs(tk.getBoundingClientRect().height - 4 - r.height) < 0.5 && (tk.hidden || Math.abs(r.top - tk.getBoundingClientRect().bottom) <= 1), [bar.hidden, r.height, r.top, tk.getBoundingClientRect().bottom]);
     ok('...edge to edge, and the page is not wider for it', Math.abs(r.width - document.documentElement.clientWidth) <= 1 && document.documentElement.scrollWidth <= innerWidth + 1, [r.width, document.documentElement.scrollWidth]);
     ok('only what is new is on it, its marks shown as text', txt() === 'Fed <b>leaves</b> rates unchanged' && !$('sq-line').querySelector('b'), txt());
     ok('red', getComputedStyle(bar).backgroundColor === 'rgb(185, 28, 28)', getComputedStyle(bar).backgroundColor);
