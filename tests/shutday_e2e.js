@@ -24,6 +24,14 @@
     pin(new RealDate(2026, 11, 25, 9).getTime()); var t = draw(); window.Date = RealDate;
     ok('Session Bias and Session Review: closed today, and when it opens', t.every(function (x) { return /^The forex market is closed today for Christmas Day, .+\. It opens again on Sunday at \d\d:00, so enjoy the day off\./.test(x); }), t);
     ok('...no wider spreads, no second line about today', t.every(function (x) { return !/spreads|Today is Christmas/.test(x); }), t);
+    // "Session live" and the weekly rule on Christmas morning
+    var ks = JSON.stringify([data.settings.sessions, data.settings.tradingDays, data.activatedDays, data.weeklyCommitments]); data.activatedDays = [];
+    data.settings.sessions = [{ name: 'London', start: '08:00', end: '10:00' }]; data.settings.tradingDays = [1, 2, 3, 4, 5];
+    pin(new RealDate(2026, 11, 25, 9).getTime()); var lv = isSessionLive(), td = window.__stIsTradingDay(5), lt = window.__stLastTradingDay(); window.Date = RealDate;
+    ok('Christmas Day inside the session window: no session live, not a trading day', !lv && !td, [lv, td]); ok('...and that week ends on the Thursday', lt === 4, lt);
+    data.settings.tradingDays = [0, 1, 2, 3, 4, 5, 6]; pin(new RealDate(2026, 11, 25, 9).getTime()); lv = window.__stIsTradingDay(5); window.Date = RealDate; ok('...someone who trades weekends (crypto) still trades', lv);
+    data.settings.tradingDays = [1, 2, 3, 4, 5]; pin(new RealDate(2026, 10, 20, 9).getTime()); lv = window.__stIsTradingDay(5); lt = window.__stLastTradingDay(); window.Date = RealDate; ok('an ordinary Friday is a trading day and ends the week', lv && lt === 5, [lv, lt]);
+    ks = JSON.parse(ks); data.settings.sessions = ks[0]; data.settings.tradingDays = ks[1]; data.activatedDays = ks[2];
     pin(new RealDate(2026, 10, 18, 9).getTime()); t = draw(); window.Date = RealDate; ok('a normal Wednesday: not said', t.every(function (x) { return x && !/market is closed today for/.test(x); }), t);
     // the charts
     var P = window.__stPractice, LC = window.__stLC, LV = P._lv(), fx = { cls: 'fx', raw: 'EURUSD' }, at = function (iso) { LV.toff = RealDate.parse(iso) - RealDate.now(); };

@@ -1,0 +1,74 @@
+// End-to-end test (Nestor, 25 Dec 2026: "cant you build the economic squawk and the headlines? we can have it with sound and also by displaying a bar like
+// the ticker perhaps below the ticker"; then "on a line like the ticker going and moving across the app ... red ... hide after no more news"). Headlines and the speech engine are stand-ins; nothing is read from or written to the server.
+// Run: python tests/browser_test.py tests/squawk_e2e.js   (E2E_MOBILE=375x812, E2E_SIZE=1500x940)
+(async function () {
+  var W = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); }, $ = function (id) { return document.getElementById(id); };
+  var out = [], ok = function (name, cond, got) { out.push({ name: name, ok: !!cond, got: got === undefined ? null : got }); };
+  try {
+    for (var i = 0; i < 200 && !(window.__stSquawk && window.__stSB && $('squawk-bar') && typeof saveData === 'function'); i++) await W(100);
+    await W(1200); document.querySelectorAll('.stc-gate').forEach(function (g) { g.classList.remove('open'); });
+    var Q = window.__stSquawk, bar = $('squawk-bar'), txt = function () { return $('sq-line').getAttribute('aria-label') || ''; };
+    var said = []; try { Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { getVoices: function () { return [{ name: 'Test', lang: 'en-GB' }, { name: 'Prueba', lang: 'es-ES' }]; }, speak: function (u) { said.push(u.text + '|' + u.lang); }, cancel: function () {}, resume: function () {} } }); window.SpeechSynthesisUtterance = function (t) { this.text = t; }; } catch (e) {}
+    localStorage.removeItem('st_squawk_voice'); localStorage.removeItem('st_squawk_said');
+    window.currentUser = null; Q.tick(); await W(100); ok('signed out: no bar', bar.hidden);
+    var now = Date.now(), iso = function (ms) { return new Date(ms).toISOString(); }, db = [
+      { id: 2, src: 'Federal Reserve', url: 'https://www.federalreserve.gov/x', at: iso(now - 50 * 60000), created_at: iso(now - 49 * 60000), hot: false, en: 'Fed releases <b>minutes</b> of the October meeting', es: 'La Fed publica las actas de octubre' },
+      { id: 1, src: 'ECB', url: 'javascript:alert(1)', at: iso(now - 3 * 3600000), created_at: iso(now - 3 * 3600000), hot: false, en: 'ECB keeps its rates unchanged', es: 'El BCE mantiene los tipos' }];
+    var real = window.__stSB.from.bind(window.__stSB);
+    window.__stSB.from = function (t) { if (t !== 'squawk_lines') return real(t); var min = 0, q = { select: function () { return q; }, order: function () { return q; }, limit: function () { return q; }, gt: function (c, v) { min = v; return q; }, then: function (a, b) { return Promise.resolve({ data: db.filter(function (x) { return x.id > min; }), error: null }).then(a, b); } }; return q; };
+    window.currentUser = { id: '00000000-0000-0000-0000-0000000000a7', email: 'member@example.com' };
+    var keep = data._calendarCache, base = Math.ceil(now / 60000) * 60000;
+    var ev = function (o) { return Object.assign({ country: 'USD', impact: 'High', isTimed: true, timeStr: '1:30pm', forecast: '', previous: '', actual: '' }, o, { when: iso(o.when) }); };
+    var cpi = ev({ title: 'CPI y/y', when: base - 4 * 60000, forecast: '2.9%', previous: '3.0%' }), soon = ev({ title: 'ISM Manufacturing PMI', when: now + 4.6 * 60000, forecast: '48.9', previous: '-0.3' });
+    data._calendarCache = { events: [ev({ title: 'GDP m/m', country: 'GBP', impact: 'Medium', when: base - 2 * 3600000, forecast: '0.2%', actual: '0.1%' })], fetchedAt: now };
+    Q.tick(); await Q.pull(); await W(200);
+    ok('nothing new: no bar', bar.hidden && Q.lines().length === 3, [bar.hidden, Q.lines().length]);
+    var add = db.pop.bind(db), fresh = function (id, en, o) { db.unshift(Object.assign({ id: id, src: 'Federal Reserve', url: 'https://www.federalreserve.gov/z', at: iso(Date.now()), created_at: iso(Date.now()), hot: false, en: en, es: 'ES ' + en }, o || {})); };
+    document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })); fresh(3, 'Fed <b>leaves</b> rates unchanged'); await Q.pull(); await W(50);
+    ok('news while the mouse is moving: the page does not jump under it yet', bar.hidden);
+    await W(1000); Q.tick(); await W(100);
+    var tk = $('ticker-bar'), r = bar.getBoundingClientRect();
+    ok('signed in: the bar shows, 30px, right under the ticker', !bar.hidden && Math.round(r.height) === 30 && (tk.hidden || Math.abs(r.top - tk.getBoundingClientRect().bottom) <= 1), [bar.hidden, r.height, r.top, tk.getBoundingClientRect().bottom]);
+    ok('...edge to edge, and the page is not wider for it', Math.abs(r.width - document.documentElement.clientWidth) <= 1 && document.documentElement.scrollWidth <= innerWidth + 1, [r.width, document.documentElement.scrollWidth]);
+    ok('only what is new is on it, its marks shown as text', txt() === 'Fed <b>leaves</b> rates unchanged' && !$('sq-line').querySelector('b'), txt());
+    ok('red', getComputedStyle(bar).backgroundColor === 'rgb(185, 28, 28)', getComputedStyle(bar).backgroundColor);
+    var tr = document.querySelector('.sq-track'), x0 = tr.getBoundingClientRect(); await W(1000); var x1 = tr.getBoundingClientRect();
+    ok('it moves left like the ticker, and fills the line to the end', x0.left - x1.left > 30 && x0.left - x1.left < 110 && x1.width - parseFloat(tr.style.getPropertyValue('--sq-w')) >= $('sq-line').clientWidth - 1, [x0.left - x1.left, x1.width, $('sq-line').clientWidth]);
+    ok('the speaker is off to begin with, and nothing was read out', !Q.voice() && said.length === 0, said);
+    $('sq-line').click(); await W(100);
+    var rows = Array.from(document.querySelectorAll('#sq-list .sq-row')), lr = $('sq-list').getBoundingClientRect();
+    ok('pressed: the last 24 hours, newest first, headlines and figures', !$('sq-list').hidden && rows.length === 4 && /leaves/.test(rows[0].textContent) && /Fed releases/.test(rows[1].textContent) && /UK GDP m\/m 0\.1% \(forecast 0\.2%\)/.test(rows[2].textContent) && /ECB keeps/.test(rows[3].textContent), rows.map(function (x) { return x.textContent; }));
+    ok('a headline opens its source in a new tab; a bad address is no link', rows[0].tagName === 'A' && rows[0].target === '_blank' && /noopener/.test(rows[0].rel) && rows[3].tagName === 'DIV');
+    ok('the list fits the screen and nothing covers it', lr.left >= 0 && lr.right <= innerWidth && (function () { var e = document.elementFromPoint(lr.left + 60, lr.top + 25); return !!(e && e.closest('#sq-list')); })(), [lr.left, lr.right, innerWidth]);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); ok('Escape closes it', $('sq-list').hidden);
+    $('sq-voice').click(); await W(50); ok('the speaker: on, and it says so', Q.voice() && /Squawk on/.test(said[0]) && $('sq-voice').getAttribute('aria-pressed') === 'true', said);
+    // a new headline
+    said.length = 0; db.unshift({ id: 6, src: 'White House', url: 'https://www.whitehouse.gov/x', at: iso(Date.now()), created_at: iso(Date.now()), hot: true, en: 'White House sets 25% tariff on steel imports', es: 'La Casa Blanca fija un arancel del 25% al acero' });
+    await Q.pull(); for (i = 0; i < 20 && !said.length; i++) await W(100); ok('a new headline: first on the line, read out once', /^White House sets 25% tariff.*leaves/.test(txt()) && said.length === 1 && /25% tariff on steel imports/.test(said[0]) && /en-GB/.test(said[0]), [txt(), said.slice()]);
+    await Q.pull(); Q.tick(); await W(100); ok('...never twice', said.length === 1, said);
+    db.unshift({ id: 7, src: 'ECB', url: 'https://www.ecb.europa.eu/x', at: iso(Date.now() - 5 * 3600000), created_at: iso(Date.now()), hot: false, en: 'An older speech', es: 'Un discurso anterior' });
+    await Q.pull(); await W(50); ok('one that is hours old is listed, not on the line, not read out', said.length === 1 && !/older/.test(txt()) && Q.lines().some(function (l) { return l.x === 'An older speech'; }), said);
+    // the calendar
+    said.length = 0; data._calendarCache.events.push(cpi, soon); Q.tick(); await W(400);
+    ok('red news five minutes away: first on the line, and read out with its forecast', /Now: US CPI y\/y \(forecast 2\.9%, previous 3\.0%\).*Coming up: US ISM Manufacturing PMI \(forecast 48\.9, previous -0\.3\)/.test(txt()) && said.some(function (s) { return /ISM Manufacturing PMI in five minutes\. Forecast 48\.9, previous minus 0\.3\./.test(s); }), [txt(), said.slice()]);
+    said.length = 0; cpi.actual = '3.1%'; Q.tick(); await W(400);
+    ok('the figure arrives: read out with forecast and previous', said.length === 1 && /U\.S\. CPI year on year: 3\.1%\. Forecast 2\.9%, previous 3\.0%\./.test(said[0]), said);
+    ok('...and in the list', Q.lines().some(function (l) { return l.x === 'US CPI y/y 3.1% (forecast 2.9%, previous 3.0%)'; }), Q.lines().map(function (l) { return l.x; }));
+    var f0 = getCalendarFilters().countries.slice(); data.settings.calendarFilters.countries = ['EUR']; ok("only the countries picked in the calendar", !Q.lines().some(function (l) { return /CPI/.test(l.x); })); data.settings.calendarFilters.countries = f0;
+    ok('units are said as words', Q.aloud('US Non-Farm 195K, -1.2B q/q') === 'U.S. Non-Farm 195 thousand, minus 1.2 billion quarter on quarter', Q.aloud('US Non-Farm 195K, -1.2B q/q'));
+    window.__lang = 'es'; Q.tick(); await W(400); ok('Spanish', /A continuación: /.test(txt()) && /La Casa Blanca fija/.test(txt()), txt()); window.__lang = 'en';
+    // pinned and hidden
+    var st = function () { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sticky-top')); }, s1 = st();
+    document.body.style.setProperty('overflow', 'visible', 'important'); document.documentElement.style.setProperty('overflow-y', 'auto', 'important'); window.scrollTo(0, 600); await W(300); ok('pinned with the ticker while the page scrolls', bar.getBoundingClientRect().top >= -1 && bar.getBoundingClientRect().top < 60, [bar.getBoundingClientRect().top, tk.getBoundingClientRect().top, tk.className, getComputedStyle(bar).position, bar.className, getComputedStyle(bar).top, data.settings.tickerSticky, bar.parentElement.tagName, getComputedStyle(bar.parentElement).overflow]); window.scrollTo(0, 0); await W(200);
+    await W(1000); $('sq-line').click(); await W(50); document.querySelector('[data-sq-hide]').click(); await W(100);
+    ok('Hide this bar: gone, remembered, and the tabs move up', bar.hidden && data.settings.squawkOn === false && Math.round(s1 - st()) === 30, [bar.hidden, s1, st()]);
+    said.length = 0; db.unshift({ id: 8, src: 'ECB', url: 'https://www.ecb.europa.eu/y', at: iso(Date.now()), created_at: iso(Date.now()), hot: false, en: 'Hidden', es: 'Oculto' }); await Q.pull(); Q.tick(); ok('...and silent', said.length === 0, said);
+    $('ticker-logo').click(); $('ticker-open').click(); await W(150); var sw = $('sq-onoff'), sv = $('sq-vonoff'); ok('the voice has its switch there too', sv.checked === true); ok('the switch in the ticker settings is off', !!sw && !sw.checked); sw.checked = true; sw.onchange(); await W(150);
+    ok('...switched on: back', !bar.hidden && data.settings.squawkOn === true); $('ticker-settings-bg').classList.remove('show');
+    await W(1000); data._calendarCache.events = []; Q.tick(); await W(300); var n0 = 0, what = [], mo = new MutationObserver(function (m) { n0 += m.length; m.forEach(function (x) { what.push(x.type + ' ' + (x.target.id || x.target.className || x.target.nodeName) + ' ' + (x.attributeName || '')); }); }); mo.observe(bar, { childList: true, subtree: true, attributes: true, characterData: true }); await W(4000); mo.disconnect(); ok('idle, it repaints nothing', n0 <= 6, what);
+    // half an hour on
+    var RD = Date.now; Date.now = function () { return RD() + 31 * 60000; }; Q.tick(); await W(200); ok('no more news: the bar goes away', bar.hidden && Math.round(s1 - st()) === 30, [bar.hidden, txt()]); Date.now = RD;
+    data._calendarCache = keep;
+  } catch (e) { out.push({ name: 'ran to the end', ok: false, got: String(e && e.stack || e) }); }
+  return out;
+})()
