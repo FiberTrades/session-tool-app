@@ -27,7 +27,7 @@
     ok('news while the mouse is moving: the page does not jump under it yet', bar.hidden);
     await W(1000); Q.tick(); await W(100);
     var tk = $('ticker-bar'), r = bar.getBoundingClientRect();
-    ok('signed in: the bar shows, 30px, right under the ticker', !bar.hidden && Math.round(r.height) === 30 && (tk.hidden || Math.abs(r.top - tk.getBoundingClientRect().bottom) <= 1), [bar.hidden, r.height, r.top, tk.getBoundingClientRect().bottom]);
+    ok('signed in: the bar shows, as tall as the ticker, right under it', !bar.hidden && !tk.hidden && Math.abs(r.height - tk.getBoundingClientRect().height) < 0.5 && (tk.hidden || Math.abs(r.top - tk.getBoundingClientRect().bottom) <= 1), [bar.hidden, r.height, r.top, tk.getBoundingClientRect().bottom]);
     ok('...edge to edge, and the page is not wider for it', Math.abs(r.width - document.documentElement.clientWidth) <= 1 && document.documentElement.scrollWidth <= innerWidth + 1, [r.width, document.documentElement.scrollWidth]);
     ok('only what is new is on it, its marks shown as text', txt() === 'Fed <b>leaves</b> rates unchanged' && !$('sq-line').querySelector('b'), txt());
     ok('red', getComputedStyle(bar).backgroundColor === 'rgb(185, 28, 28)', getComputedStyle(bar).backgroundColor);
@@ -37,12 +37,8 @@
     ok('each is a link to the page it came from, in a new tab', it[0].tagName === 'A' && it[0].href === 'https://www.federalreserve.gov/z' && it[0].target === '_blank' && /noopener/.test(it[0].rel) && /Open the source: Federal Reserve/.test(it[0].title), it[0].outerHTML);
     ok('a thin bar between two, as on the ticker', bar1.width === '1px' && parseFloat(bar1.height) > 18 && it.length > 1, [bar1.width, bar1.height, it.length]);
     ok('the repeats are out of the keyboard and screen readers', it[0].getAttribute('aria-hidden') === null && it[1].getAttribute('tabindex') === '-1');
-    $('sq-more').click(); await W(100);
-    var rows = Array.from(document.querySelectorAll('#sq-list .sq-row')), lr = $('sq-list').getBoundingClientRect();
-    ok('pressed: the last 24 hours, newest first, headlines and figures', !$('sq-list').hidden && rows.length === 4 && /leaves/.test(rows[0].textContent) && /Fed releases/.test(rows[1].textContent) && /UK GDP m\/m 0\.1% \(forecast 0\.2%\)/.test(rows[2].textContent) && /ECB keeps/.test(rows[3].textContent), rows.map(function (x) { return x.textContent; }));
-    ok('a headline opens its source in a new tab; a bad address is no link', rows[0].tagName === 'A' && rows[0].target === '_blank' && /noopener/.test(rows[0].rel) && !/javascript/i.test(rows[3].href));
-    ok('the list fits the screen and nothing covers it', lr.left >= 0 && lr.right <= innerWidth && (function () { var e = document.elementFromPoint(lr.left + 60, lr.top + 25); return !!(e && e.closest('#sq-list')); })(), [lr.left, lr.right, innerWidth]);
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); ok('Escape closes it', $('sq-list').hidden);
+    ok('only the line: no arrow, no list', !$('sq-more') && !$('sq-list') && !bar.querySelector('button') && Math.round($('sq-line').getBoundingClientRect().left) === 0);
+    ok('a bad address is never a link', !/javascript:/i.test(bar.innerHTML));
     // a new headline
     db.unshift({ id: 6, src: 'White House', url: 'https://www.whitehouse.gov/x', at: iso(Date.now()), created_at: iso(Date.now()), hot: true, en: 'White House sets 25% tariff on steel imports', es: 'La Casa Blanca fija un arancel del 25% al acero' });
     await Q.pull(); await W(100); ok('a new headline: first on the line', /^White House sets 25% tariff.*leaves/.test(txt()), txt());
@@ -62,14 +58,14 @@
     // pinned and hidden
     var st = function () { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sticky-top')); }, s1 = st();
     document.body.style.setProperty('overflow', 'visible', 'important'); document.documentElement.style.setProperty('overflow-y', 'auto', 'important'); window.scrollTo(0, 600); await W(300); ok('pinned with the ticker while the page scrolls', bar.getBoundingClientRect().top >= -1 && bar.getBoundingClientRect().top < 60, [bar.getBoundingClientRect().top, tk.getBoundingClientRect().top, tk.className, getComputedStyle(bar).position, bar.className, getComputedStyle(bar).top, data.settings.tickerSticky, bar.parentElement.tagName, getComputedStyle(bar.parentElement).overflow]); window.scrollTo(0, 0); await W(200);
-    await W(1000); $('sq-more').click(); await W(50); document.querySelector('[data-sq-hide]').click(); await W(100);
-    ok('Hide this bar: gone, remembered, and the tabs move up', bar.hidden && data.settings.squawkOn === false && Math.round(s1 - st()) === 30, [bar.hidden, s1, st()]);
+    await W(1000); Q.show(false); await W(100);
+    ok('Switched off: gone, remembered, and the tabs move up', bar.hidden && data.settings.squawkOn === false && Math.round(s1 - st()) === Math.round(r.height), [bar.hidden, s1, st()]);
     db.unshift({ id: 8, src: 'ECB', url: 'https://www.ecb.europa.eu/y', at: iso(Date.now()), created_at: iso(Date.now()), hot: false, en: 'Hidden', es: 'Oculto' }); await Q.pull(); Q.tick(); ok('...and stays hidden', bar.hidden);
     $('ticker-logo').click(); $('ticker-open').click(); await W(150); var sw = $('sq-onoff'); ok('the switch in the ticker settings is off', !!sw && !sw.checked); sw.checked = true; sw.onchange(); await W(150);
     ok('...switched on: back', !bar.hidden && data.settings.squawkOn === true); $('ticker-settings-bg').classList.remove('show');
     await W(1000); data._calendarCache.events = []; Q.tick(); await W(300); var n0 = 0, what = [], mo = new MutationObserver(function (m) { n0 += m.length; m.forEach(function (x) { what.push(x.type + ' ' + (x.target.id || x.target.className || x.target.nodeName) + ' ' + (x.attributeName || '')); }); }); mo.observe(bar, { childList: true, subtree: true, attributes: true, characterData: true }); await W(4000); mo.disconnect(); ok('idle, it repaints nothing', n0 <= 6, what);
     // half an hour on
-    var RD = Date.now; Date.now = function () { return RD() + 31 * 60000; }; Q.tick(); await W(200); ok('no more news: the bar goes away', bar.hidden && Math.round(s1 - st()) === 30, [bar.hidden, txt()]); Date.now = RD;
+    var RD = Date.now; Date.now = function () { return RD() + 31 * 60000; }; Q.tick(); await W(200); ok('no more news: the bar goes away', bar.hidden && Math.round(s1 - st()) === Math.round(r.height), [bar.hidden, txt()]); Date.now = RD;
     // told at once by the server
     fresh(20, 'ECB cuts rates by 25 basis points'); Q.hear(); for (i = 0; i < 25 && !/ECB cuts/.test(txt()); i++) await W(100);
     ok('the server says there is news: read and shown within a second or two', /ECB cuts rates/.test(txt()), txt());
@@ -79,8 +75,8 @@
     delete data.settings.squawkIntro; await W(1000); Date.now = function () { return RD() + 80 * 60000; }; Q.tick(); $('onboarding-modal-bg').classList.add('show'); Q.intro(); await W(100); ok('no introduction over the welcome window', bar.hidden); document.querySelectorAll('.modal-bg.show').forEach(function (m) { m.classList.remove('show'); }); Q.intro(); await W(200);
     ok('the first time, the line introduces itself, marked NEW', !bar.hidden && $('sq-ex').textContent === 'NEW' && /move across here/.test(txt()), [bar.hidden, $('sq-ex').textContent, txt(), Array.from(document.querySelectorAll('.modal-bg.show, .stc-gate.open')).map(function (x) { return x.id || x.className; }), document.visibilityState, data.settings.squawkIntro, !!window.currentUser]);
     document.querySelector('.sq-i').click(); await W(300); await W(1500); ok('...pressed: its settings open, and it never introduces itself again', $('settings-modal-bg').classList.contains('show') && data.settings.squawkIntro === 1 && $('sq-ex').hidden, txt()); $('settings-modal-bg').classList.remove('show'); fresh(30, 'Fed speaks'); await Q.pull(); await W(1200); Q.tick(); await W(100);
-    $('sq-more').click(); await W(50); document.querySelector('[data-sq-set]').click(); await W(1500); var sq = $('set-squawk').getBoundingClientRect();
-    ok('Settings in its list opens Settings on the squawk, showing how things are', $('settings-modal-bg').classList.contains('show') && sq.height > 0 && sq.top > 0 && sq.bottom < innerHeight && $('set-sq-on').checked, [sq.top, sq.bottom, innerHeight]);
+    Q.settings(); await W(1500); var sq = $('set-squawk').getBoundingClientRect();
+    ok('Settings opens on the squawk, showing how things are', $('settings-modal-bg').classList.contains('show') && sq.height > 0 && sq.top > 0 && sq.bottom < innerHeight && $('set-sq-on').checked, [sq.top, sq.bottom, innerHeight]);
     $('set-sq-on').click(); await W(50); ok('...and its switch works', data.settings.squawkOn === false && bar.hidden); $('set-sq-on').click(); Date.now = RD;
     ok('no voice and no example anywhere', !$('sq-voice') && !$('sq-vonoff') && !$('set-sq-voice') && !$('sq-demo') && !$('set-sq-demo') && !Q.setVoice);
     data._calendarCache = keep;
