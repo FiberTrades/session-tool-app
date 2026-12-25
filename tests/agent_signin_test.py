@@ -16,7 +16,9 @@ calls = {'report': [], 'stop': []}
 ns['report'] = lambda acc, st, msg='': calls['report'].append((st, msg))
 ns['stop'] = lambda a, wipe_dir=None: calls['stop'].append(a['login'])
 ns['log'] = lambda *a: None
+_paused = ns['fx_paused']
 ns['fx_paused'] = lambda: False
+_updating = ns['updating']; ns['updating'] = lambda login: None
 ns['subprocess'] = types.SimpleNamespace(run=lambda *a, **k: None, Popen=lambda *a, **k: None, DEVNULL=None)
 ns['SEED_SERVERS'] = os.path.join(T, 'no-such-list')       # reseed() has nothing to offer: the message is what's left
 ns['adir_of'] = lambda acc: os.path.join(T, str(acc['login']))
@@ -115,6 +117,34 @@ L = 9000012; terminal(L, {'20261104': ["EM\t0\t07:42:59.620\tStartup\tsuccessful
                                        "KJ\t0\t07:43:00.002\tTerminal\tWindows 11 build 22000 on Wine 11.20", "JJ\t0\t07:43:05.800\tNetwork\t'%s': authorized on Broker-Trade" % L]})
 rep, st, _ = run(L, 300)
 expect('a start as on uk1: running', is_running(rep), rep)
+
+# 9b. 25 Dec 2026, 86 messages: Christmas and New Year's Day are shut from the evening before to that evening, New York time.
+from datetime import datetime as _dt
+class _Clock:
+    at = None
+    @classmethod
+    def now(cls, tz=None): return cls.at
+ns['datetime'] = _Clock
+def shut(*a): _Clock.at = _dt(*a); return _paused()
+expect('Christmas Eve 16:00 New York: open', not shut(2026, 12, 24, 16, 0))
+expect('...17:30, 20:00 and 23:59: shut', all(shut(2026, 12, 24, h, m) for h, m in ((16, 56), (17, 30), (20, 0), (23, 59))))
+expect('Christmas Day, a Friday: shut, and on to Sunday evening', all(shut(*x) for x in ((2026, 12, 25, 0, 1), (2026, 12, 25, 18, 0), (2026, 12, 26, 12, 0), (2026, 12, 27, 16, 0))) and not shut(2026, 12, 27, 18, 0))
+expect("New Year's Eve evening: shut", shut(2026, 12, 31, 20, 0) and not shut(2026, 12, 31, 12, 0))
+expect("a Wednesday New Year's Day: shut by day, watched again that evening", shut(2025, 1, 1, 10, 0) and not shut(2025, 1, 1, 18, 0))
+expect('an ordinary evening: only around the rollover', shut(2026, 12, 22, 17, 5) and not shut(2026, 12, 22, 18, 0) and not shut(2026, 12, 23, 20, 0))
+
+# 9c. MT5's own updater hung (24 Dec 2026, 1014648): not "running" on the old sign-in, and started again.
+OFF = "PG\t0\t12:46:28.344\tTerminal\tshutdown with 0"
+L = 9000030; terminal(L, {'20261103': [START, AUTH(L)], '20261104': [SCAN(L), OFF]})
+rep, st, _ = run(L, 100)
+expect('an MT5 that has shut down is not "running" on its old sign-in', not is_running(rep), rep)
+ns['updating'] = lambda login: 60
+rep, st, _ = run(L, 100); expect('updating for a minute: said, left alone', rep == [('starting', 'MT5 is installing its own update.')] and not st, (rep, st))
+ns['updating'] = lambda login: 200
+rep, st, s = run(L, 300); expect('hung for over 3 minutes: ended, and started again 10 s later', st == [L] and 5 < s['next'] - time.time() <= 10 and not is_running(rep), (rep, st, s))
+ns['updating'] = lambda login: None
+_args = 'C:\\users\\st\\AppData\\Roaming\\MetaQuotes\\Terminal\\09ED\\liveupdate\\terminal64.exe /update /path:C:\\ST\\1014648 /portable /config:C:\\ST\\1014648\\st-start.ini'
+expect("the updater is told by its command line, and only this account's", bool(re.search(ns['UPDATER'] % '1014648', _args)) and not re.search(ns['UPDATER'] % '101464', _args) and not re.search(ns['UPDATER'] % '1014648', 'C:\\ST\\1014648\\terminal64.exe /portable'))
 
 # 10. A broker new to the cloud (4 Nov 2026, Troy's Tradeify): never signed in, the broker says nothing: it is looked for, once, and not told to remove the account.
 _seek = os.path.join(T, 'seek-server.sh'); open(_seek, 'w').close(); ns['SEEK'] = _seek

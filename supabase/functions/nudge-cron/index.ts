@@ -77,6 +77,7 @@ function cloudMsgEs(m: string): string {
   if (/^The EA stopped answering/.test(s)) return "El EA dejó de responder; MT5 se está reiniciando.";
   if (/^The password could not be read/.test(s)) return "No se pudo leer la contraseña. Quita la cuenta y vuelve a añadirla.";
   if (/^MT5 is starting/.test(s)) return "MT5 está arrancando.";
+  if (/^MT5 is installing its own update/.test(s)) return "MT5 está instalando su propia actualización.";
   if (/^Opening your new charts/.test(s)) return "Abriendo tus gráficos nuevos.";
   g = x(/server list was updated: starting MT5 again for (.+)$/); if (g[0]) return `Lista de servidores actualizada: reiniciando MT5 para ${g[1]}.`;
   g = x(/^(.+) is not letting anyone sign in right now \((.*)\)/); if (g[0]) return `${g[1]} no deja iniciar sesión a nadie ahora mismo (${g[2]}). MT5 sigue intentándolo.`;

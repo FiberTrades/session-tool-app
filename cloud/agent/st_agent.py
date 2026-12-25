@@ -16,7 +16,7 @@ Every few seconds it asks cloud-agent (Supabase edge function) which MT5 account
 Nothing here ever places or changes a trade: MT5 and the EA do what the member does in the app.
 """
 import base64, glob, hashlib, json, os, re, shutil, signal, subprocess, sys, time, urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from cryptography.hazmat.primitives import hashes, serialization
@@ -54,7 +54,10 @@ def fx_paused():
     runs on until prices have been back for EA_QUIET."""
     t = datetime.now(NY)
     m, wd, back = t.hour * 60 + t.minute, t.weekday(), 17 * 60 + 15 + EA_QUIET // 60
-    if (t.month, t.day) in ((12, 25), (1, 1)):
+    # 25 Dec and 1 Jan are trading days shut from the evening before to that evening, New York time. 25 Dec 2026: the rule began at midnight, so
+    # from Christmas Eve's 17:20 to midnight every MT5 was restarted again and again as "stopped answering" (86 messages to three members).
+    e = t + timedelta(hours=7, minutes=5)
+    if (e.month, e.day) in ((12, 25), (1, 1)) or ((t.month, t.day) in ((12, 25), (1, 1)) and m < back):
         return True
     if wd == 5 or (wd == 4 and m >= 16 * 60 + 55) or (wd == 6 and m < back):
         return True
@@ -390,6 +393,27 @@ def running(login):
     return [int(p) for p in r.stdout.split() if p.strip().isdigit()]
 
 
+UPDATE_MAX = 180            # seconds MT5's own updater may take before it is ended and MT5 started again
+
+
+def updating(login):
+    """Seconds MT5's own updater has been at work for this account with MT5 itself not running, else None. A new build is put in at the next
+    start: MT5 closes and its updater starts it again. Under Wine that updater can hang (24-25 Dec 2026, build 6410: Nestor's 1014648 was off
+    for 18 hours, its hung updater keeping the launcher waiting and counted as a running MT5); started again, it gets there within a few tries."""
+    def pids(pat):
+        r = subprocess.run(["pgrep", "-u", "st", "-f", pat % safe(login)], capture_output=True, text=True)
+        return [p for p in r.stdout.split() if p.isdigit()]
+    up = pids(UPDATER)
+    if not up or pids("^C:.ST.%s.terminal64.exe"):
+        return None
+    r = subprocess.run(["ps", "-o", "etimes=", "-p", ",".join(up)], capture_output=True, text=True)
+    ages = [int(x) for x in r.stdout.split() if x.isdigit()]
+    return max(ages) if ages else None
+
+
+UPDATER = "liveupdate.terminal64.exe.*C:.ST.%s[ \"]"
+
+
 def alive(acc):
     s = state.get(acc["id"]) or {}
     pr = s.get("proc")
@@ -441,6 +465,8 @@ def journal_lines(ad, since=0):
         for i in range(len(lines) - 1, -1, -1):
             if "\tTerminal\t" in lines[i] and " started for " in lines[i]:
                 return lines[i:] + out
+            if "\tTerminal\t" in lines[i] and "shutdown with" in lines[i]:   # the MT5 before it ended here: its sign-in is not this one's
+                return lines[i + 1:] + out
         out = lines + out
     return out
 
@@ -511,6 +537,14 @@ def seek(acc):
 def check(acc):
     s = state.get(acc["id"]) or {}
     ad = adir_of(acc)
+    up = updating(acc["login"])
+    if up is not None:
+        report(acc, "starting", "MT5 is installing its own update.")
+        if up > UPDATE_MAX:
+            log(acc["login"], "updater hung for", up, "s: starting MT5 again")
+            stop(acc)
+            s["next"] = time.time() + 10
+        return
     lines = journal_lines(ad, s.get("started", 0) if s.get("proc") else 0)   # no proc: adopted, its start line is all there is
     signed = any(("authorized on" in l) and str(acc["login"]) in l for l in lines)
     bad = next((l for l in reversed(lines[-200:]) if "authorization" in l.lower() and "failed" in l.lower()), None)
@@ -643,7 +677,7 @@ def mt5_groups(login):
     window manager, MT5), so ending the group ends all of it. Ending MT5 by name alone also hit xvfb-run, whose command
     line names terminal64.exe, before it could close its screen: 7 empty screens were left on uk1 by 24 Oct 2026."""
     out = set()
-    for pat in ("drive_c/ST/%s/terminal64.exe", "C:.ST.%s.terminal64.exe"):
+    for pat in ("drive_c/ST/%s/terminal64.exe", "C:.ST.%s.terminal64.exe", UPDATER):   # its updater runs in a group of its own
         r = subprocess.run(["pgrep", "-u", "st", "-f", pat % safe(login)], capture_output=True, text=True)
         for pid in r.stdout.split():
             try:

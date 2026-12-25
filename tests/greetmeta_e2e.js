@@ -7,6 +7,7 @@
   try {
     for (var i = 0; i < 100 && !(window.STAI && window.STAI.enhanceGreeting && window.__stPropEvents); i++) await W(100);
     await W(500);
+    window.__stBankHolidays.shut = function () { return null; }; window.getCalendarContext = function () { return null; };   // on Christmas and New Year's Day the greeting is never sent to the AI (25 Dec 2026): a normal day here
     var BAD = 'I appreciate the detailed brief, but I need to flag a mismatch: the line you\'ve given me ("Morning. You won by waiting.") does not mention a prop firm phase.\n\nPer my instructions, I';
     var reply = BAD, sent = [], rf = window.fetch;
     window.fetch = function (u, o) {
