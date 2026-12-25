@@ -15,6 +15,7 @@
       { id: 2, src: 'Federal Reserve', url: 'https://www.federalreserve.gov/x', at: iso(now - 50 * 60000), created_at: iso(now - 49 * 60000), hot: false, en: 'Fed releases <b>minutes</b> of the October meeting', es: 'La Fed publica las actas de octubre' },
       { id: 1, src: 'ECB', url: 'javascript:alert(1)', at: iso(now - 3 * 3600000), created_at: iso(now - 3 * 3600000), hot: false, en: 'ECB keeps its rates unchanged', es: 'El BCE mantiene los tipos' }];
     var real = window.__stSB.from.bind(window.__stSB);
+    data.settings.squawkIntro = 1;   // the introduction has its own checks at the end
     window.__stSB.from = function (t) { if (t !== 'squawk_lines') return real(t); var min = 0, q = { select: function () { return q; }, order: function () { return q; }, limit: function () { return q; }, gt: function (c, v) { min = v; return q; }, then: function (a, b) { return Promise.resolve({ data: db.filter(function (x) { return x.id > min; }), error: null }).then(a, b); } }; return q; };
     window.currentUser = { id: '00000000-0000-0000-0000-0000000000a7', email: 'member@example.com' };
     var keep = data._calendarCache, base = Math.ceil(now / 60000) * 60000;
@@ -85,6 +86,13 @@
     ok('Play: the settings close, the line shows made-up news marked EXAMPLE, and the voice says it is one', !bar.hidden && !$('sq-ex').hidden && $('sq-ex').textContent === 'EXAMPLE' && /Coming up: US CPI/.test(txt()) && /This is an example/.test(said[0] || '') && !$('ticker-settings-bg').classList.contains('show'), [bar.hidden, txt(), said.slice()]);
     await W(11200); ok('...then the figure', /US CPI y\/y 3\.2%/.test(txt()) && said.length === 2, [txt(), said.slice()]);
     await W(25500); ok('...a headline, and it is gone; the voice is still off', bar.hidden && said.length === 3 && !Q.voice() && $('sq-ex').hidden, [bar.hidden, said.slice()]); Date.now = RD;
+    // found without being told (25 Dec 2026): the line introduces itself once; its options are in Settings > Session
+    delete data.settings.squawkIntro; await W(1000); Date.now = function () { return RD() + 80 * 60000; }; Q.tick(); $('onboarding-modal-bg').classList.add('show'); Q.intro(); await W(100); ok('no introduction over the welcome window', bar.hidden); document.querySelectorAll('.modal-bg.show').forEach(function (m) { m.classList.remove('show'); }); Q.intro(); await W(200);
+    ok('the first time, the line introduces itself, marked NEW, and says nothing aloud', !bar.hidden && $('sq-ex').textContent === 'NEW' && /move across here/.test(txt()) && said.length === 3, [bar.hidden, $('sq-ex').textContent, txt(), Array.from(document.querySelectorAll('.modal-bg.show, .stc-gate.open')).map(function (x) { return x.id || x.className; }), document.visibilityState, data.settings.squawkIntro, !!window.currentUser]);
+    document.querySelector('.sq-i').click(); await W(300); ok('...pressed: the example plays, and it never introduces itself again', $('sq-ex').textContent === 'EXAMPLE' && data.settings.squawkIntro === 1 && /Coming up/.test(txt()), txt());
+    $('sq-more').click(); await W(50); document.querySelector('[data-sq-set]').click(); await W(1500); var sq = $('set-squawk').getBoundingClientRect();
+    ok('Settings in its list opens Settings on the squawk, showing how things are', $('settings-modal-bg').classList.contains('show') && sq.height > 0 && sq.top > 0 && sq.bottom < innerHeight && $('set-sq-on').checked && !$('set-sq-voice').checked, [sq.top, sq.bottom, innerHeight]);
+    $('set-sq-voice').click(); ok('...and its switches work', Q.voice()); $('set-sq-voice').click(); $('set-sq-on').click(); await W(50); ok('...both of them', data.settings.squawkOn === false && !Q.voice()); $('set-sq-on').click(); Date.now = RD;
     data._calendarCache = keep;
   } catch (e) { out.push({ name: 'ran to the end', ok: false, got: String(e && e.stack || e) }); }
   return out;
