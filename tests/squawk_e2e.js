@@ -76,6 +76,15 @@
     await W(1000); data._calendarCache.events = []; Q.tick(); await W(300); var n0 = 0, what = [], mo = new MutationObserver(function (m) { n0 += m.length; m.forEach(function (x) { what.push(x.type + ' ' + (x.target.id || x.target.className || x.target.nodeName) + ' ' + (x.attributeName || '')); }); }); mo.observe(bar, { childList: true, subtree: true, attributes: true, characterData: true }); await W(4000); mo.disconnect(); ok('idle, it repaints nothing', n0 <= 6, what);
     // half an hour on
     var RD = Date.now; Date.now = function () { return RD() + 31 * 60000; }; Q.tick(); await W(200); ok('no more news: the bar goes away', bar.hidden && Math.round(s1 - st()) === 30, [bar.hidden, txt()]); Date.now = RD;
+    // told at once by the server
+    said.length = 0; fresh(20, 'ECB cuts rates by 25 basis points'); Q.hear(); for (i = 0; i < 25 && !said.length; i++) await W(100);
+    ok('the server says there is news: read, shown and spoken within a second or two', /ECB cuts rates/.test(txt()) && /ECB cuts/.test(said[0] || ''), [txt(), said.slice()]);
+    // the example, from the Ticker settings, with nothing else on and the voice off
+    db = []; Q.setVoice(false); said.length = 0; Date.now = function () { return RD() + 40 * 60000; }; Q.tick(); await W(1200); Q.tick(); await W(100); ok('nothing on again', bar.hidden, txt());
+    $('ticker-open').click(); await W(200); $('sq-demo').click(); await W(300);
+    ok('Play: the settings close, the line shows made-up news marked EXAMPLE, and the voice says it is one', !bar.hidden && !$('sq-ex').hidden && $('sq-ex').textContent === 'EXAMPLE' && /Coming up: US CPI/.test(txt()) && /This is an example/.test(said[0] || '') && !$('ticker-settings-bg').classList.contains('show'), [bar.hidden, txt(), said.slice()]);
+    await W(11200); ok('...then the figure', /US CPI y\/y 3\.2%/.test(txt()) && said.length === 2, [txt(), said.slice()]);
+    await W(25500); ok('...a headline, and it is gone; the voice is still off', bar.hidden && said.length === 3 && !Q.voice() && $('sq-ex').hidden, [bar.hidden, said.slice()]); Date.now = RD;
     data._calendarCache = keep;
   } catch (e) { out.push({ name: 'ran to the end', ok: false, got: String(e && e.stack || e) }); }
   return out;

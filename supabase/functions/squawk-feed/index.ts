@@ -7,7 +7,7 @@
 //    Federal Reserve, US Census Bureau, BEA, US Trade Representative, White House (US government work), ECB (free use, source cited).
 //  The Bank of England is left out: commercial reuse needs its permission. Its rate decisions arrive through the economic calendar.
 //
-//  st_minute_tick posts here every minute (every five at the weekend). New items go to Claude (Haiku) once, in one call: does it move a
+//  st_minute_tick posts here every minute (every five at the weekend); the Fed and the ECB are then read four times a minute. New items go to Claude (Haiku) once, in one call: does it move a
 //  currency, gold, indices or oil? If so, one short line in English and in Spanish, made ONLY from the source's own title and summary.
 //  Every item seen is kept (keep=false for the rest), so nothing is asked about twice. Without the AI, only what is plainly
 //  monetary policy or a statistic gets in, under its own title.
@@ -28,12 +28,12 @@ const ECA_SYSTEM_UID = "00000000-0000-0000-0000-000000000eca";   // the calendar
 const FRESH_MS = 24 * 3600_000;                                   // older than a day is not news
 const MAX_ASK = 12;
 
-type Feed = { src: string; url: string; every: number };
+type Feed = { src: string; url: string; every: number; quick?: boolean };
 type Item = { guid: string; src: string; title: string; body: string; url: string; at: string };
 const FEEDS: Feed[] = [
-  { src: "Federal Reserve", url: "https://www.federalreserve.gov/feeds/press_all.xml", every: 1 },
+  { src: "Federal Reserve", url: "https://www.federalreserve.gov/feeds/press_all.xml", every: 1, quick: true },
   { src: "Federal Reserve", url: "https://www.federalreserve.gov/feeds/speeches.xml", every: 5 },
-  { src: "ECB", url: "https://www.ecb.europa.eu/rss/press.html", every: 1 },
+  { src: "ECB", url: "https://www.ecb.europa.eu/rss/press.html", every: 1, quick: true },
   { src: "US Census Bureau", url: "https://www.census.gov/economic-indicators/indicator.xml", every: 1 },
   { src: "BEA", url: "https://apps.bea.gov/rss/rss.xml", every: 1 },
   { src: "US Trade Representative", url: "https://ustr.gov/rss.xml", every: 5 },
@@ -44,15 +44,22 @@ const FEEDS: Feed[] = [
 Deno.serve(async (req) => {
   const key = Deno.env.get("NUDGE_CRON_KEY");
   if (!key || req.headers.get("x-cron-key") !== key) return json({ error: "forbidden" }, 403);
+  const t0 = Date.now();
   let body: Any = {};
   try { body = await req.json(); } catch (_) { body = {}; }
-  try { return json(await run(body?.mode === "dry", Number(body?.hours) || 0), 200); }
+  try {
+    const dry = body?.mode === "dry", out = [await run(dry, Number(body?.hours) || 0)];
+    // On weekdays the feeds that move a market at once are read again 15, 30 and 45 seconds into the minute
+    const wd = new Date().getUTCDay();
+    if (!dry && wd > 0 && wd < 6) for (let n = 1; n < 4; n++) { await new Promise((r) => setTimeout(r, Math.max(0, t0 + n * 14_000 - Date.now()))); try { out.push(await run(false, 0, true)); } catch (e) { console.error("squawk-feed", String(e)); } }
+    return json(dry ? out[0] : out, 200);
+  }
   catch (e) { console.error("squawk-feed", String((e as Error)?.stack || e)); return json({ error: "failed" }, 500); }
 });
 
-async function run(dry: boolean, hours: number) {
+async function run(dry: boolean, hours: number, quick = false) {
   const now = Date.now(), min = Math.floor(now / 60000);
-  const got = await Promise.all(FEEDS.filter((f) => dry || min % f.every === 0).map((f) => read(f, now)));
+  const got = await Promise.all(FEEDS.filter((f) => dry || (quick ? !!f.quick : min % f.every === 0)).map((f) => read(f, now)));
   const errors = got.filter((g) => g.error).map((g) => g.src + ": " + g.error);
   const since = now - (dry && hours ? hours * 3600_000 : FRESH_MS), seen = new Set<string>();
   let items = got.flatMap((g) => g.items).filter((i) => Date.parse(i.at) >= since && Date.parse(i.at) <= now + 3600_000 && !seen.has(i.guid) && seen.add(i.guid));
@@ -72,6 +79,7 @@ async function run(dry: boolean, hours: number) {
   });
   if (dry) return { fresh: items.length, errors, ai: r.error || "ok", rows };
   const { error } = await admin.from("squawk_lines").upsert(rows, { onConflict: "guid", ignoreDuplicates: true });
+  if (!error && rows.some((x) => x.keep)) await tell();
   console.log("[squawk]", JSON.stringify({ new: rows.length, kept: rows.filter((x) => x.keep).map((x) => x.en), ai: r.error || "ok", errors, db: error?.message }));
   return { fresh: rows.length, kept: rows.filter((x) => x.keep).length, errors, db: error?.message || null };
 }
@@ -157,6 +165,12 @@ async function judge(items: Item[]): Promise<{ lines: Line[]; error?: string }> 
       return { keep: true, hot: x.hot === true, en, es: es || en };
     }) };
   } catch (e) { return { lines: rule, error: String((e as Error)?.message || e).slice(0, 100) }; }
+}
+
+// every open app reads the table at once; the message itself carries nothing
+async function tell() {
+  const k = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  try { const r = await fetch(`${SUPABASE_URL}/realtime/v1/api/broadcast`, { method: "POST", headers: { "content-type": "application/json", apikey: k, authorization: "Bearer " + k }, body: JSON.stringify({ messages: [{ topic: "squawk", event: "new", payload: {} }] }) }); await r.body?.cancel(); if (!r.ok) console.error("tell", r.status); } catch (e) { console.error("tell", String(e)); }
 }
 
 function json(obj: unknown, status: number) {
