@@ -1,4 +1,5 @@
-// End-to-end test: the live session's plan at the top of the Charts platform's Today panel (Nestor, 29 Oct 2026, of the Charts greeting's
+// End-to-end test: the live session's plan in the Charts platform's Check my bias window (it was at the top of the Today panel until that
+// panel went on 28 Nov 2026; Nestor, 29 Oct 2026, of the Charts greeting's
 // live-session line: "a great reminder for the trader") - the greeting's own words under "Your plan for this session", gone outside a live
 // session, and in Live Charts' own window too. Run through python tests/todayplan_run.py.
 (async function () {
@@ -27,15 +28,18 @@
     document.querySelector('.tab[data-page="livecharts"]').click();
     for (var k = 0; k < 120 && !(P._s() && P._s().live && LC.state().fresh && P._panes()[0] && P._panes()[0].bars && P._panes()[0].bars.length); k++) await W(250);
     await W(1500);
-    var plan = function (d) { var sec = d.querySelector('.plat-right .pl-tdb .pl-tdplan'); return sec ? { first: sec === d.querySelector('.plat-right .pl-tdb .pl-tdsec'), head: sec.querySelector('.pl-tdk').textContent, txt: sec.querySelector('.pl-tdpt').textContent } : null; };
-    for (k = 0; k < 40 && !plan(document); k++) await W(250);
-    var p1 = plan(document), want = (function () { var e = document.createElement('div'); e.innerHTML = window.__stSessionPlan(); return e.textContent; })();
-    check('the Today panel, the session live: "Your plan for this session" first, in the greeting’s words', p1 && p1.first && p1.head === 'Your plan for this session' && /^London is live\. /.test(p1.txt) && p1.txt === want && p1.txt.length > 40, [p1, want]);
+    // Check my bias, opened from the top bar, read, and closed again
+    var plan = async function (d) {
+      var b = d.querySelector('.plat-top [data-plplan]'); if (!b) return null; b.click(); await W(400);
+      var bd = d.querySelector('.stpc .stpc-bd'), sec = bd && bd.querySelector('.stpc-plan'), bias = bd && bd.querySelector('.stpc-bias, .stpc-bnone'), r = !bd ? null : { open: true, first: !!sec && (!bias || !!(sec.compareDocumentPosition(bias) & 4)), head: sec ? sec.querySelector('.stpc-lbl').textContent : '', txt: sec ? sec.querySelector('p').textContent : '' };
+      var x = d.querySelector('.stpc [data-pc="close"]'); if (x) x.click(); await W(150); return r; };
+    var p1 = await plan(document), want = (function () { var e = document.createElement('div'); e.innerHTML = window.__stSessionPlan(); return e.textContent; })();
+    check('Check my bias, the session live: "Your plan for this session" above the bias, in the greeting’s words', p1 && p1.first && p1.head === 'Your plan for this session' && /^London is live\. /.test(p1.txt) && p1.txt === want && p1.txt.length > 40, [p1, want]);
     var gr = document.querySelector('.bias-greeting[data-greeting-context="livecharts"]');
     check('...the Charts greeting says the same (it stays on the Charts page)', !gr || gr.textContent.indexOf(p1 && p1.txt.slice(0, 30)) >= 0 || !/is live/.test(gr.textContent), gr && gr.textContent.slice(0, 120));
     window.__tpShot = 'live';
-    LIVE = false; await W(16000);   // the panel's own refresh
-    check('outside a live session: no plan in the panel', !plan(document), plan(document));
+    LIVE = false; await W(300);
+    var p0 = await plan(document); check('outside a live session: the window opens with no plan in it', p0 && p0.open && !p0.txt, p0);
     LIVE = true;
     // Live Charts in a window of its own
     var wo = window.open, satW = null;
@@ -45,9 +49,9 @@
     for (k = 0; k < 80 && satW && satW.innerWidth < 1024; k++) await W(150);
     window.__pcSat = satW;
     var sd = satW && satW.document;
-    for (k = 0; k < 80 && !(sd && plan(sd)); k++) await W(250);
-    var p2 = sd && plan(sd);
-    check('Live Charts’ own window: the plan at the top of its Today panel too', p2 && p2.first && /^London is live\. /.test(p2.txt), p2);
+    for (k = 0; k < 80 && !(sd && sd.querySelector('.plat-top [data-plplan]')); k++) await W(250);
+    var p2 = sd && await plan(sd);
+    check('Live Charts’ own window: the plan in its Check my bias too', p2 && p2.first && /^London is live\. /.test(p2.txt), p2);
     check('no script errors', !errs.length, errs.slice(0, 4));
   } catch (e) { results.push({ name: 'the test ran', ok: false, got: String(e && e.stack || e) }); }
   return JSON.stringify(results);

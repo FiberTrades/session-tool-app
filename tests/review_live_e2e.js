@@ -10,6 +10,7 @@
     await W(800);
     var $ = function (s) { return document.querySelector(s); }, vis = function (el) { if (!el) return false; var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).display !== 'none'; };
     window.isSessionLive = function () { return true; };
+    window.__stIsTradingDay = function () { return true; };   // the same on a weekend: no session runs on a day off (27 Dec 2026)
     document.querySelector('.tab[data-page="review"]').click(); await W(500);
     ok('gone from the page: Finish session, its arrow, the "Log trades by hand" switch, "This morning\'s bias"', !$('#session-finish-btn') && !$('#session-finish-toggle') && !$('#ql-manual-cb') && !$('#saved-bias-card'),
       [!!$('#session-finish-btn'), !!$('#ql-manual-cb'), !!$('#saved-bias-card')]);

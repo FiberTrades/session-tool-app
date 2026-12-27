@@ -1,4 +1,4 @@
-# Runs todayplan_e2e.js (29 Oct 2026): the live session's plan at the top of the Today panel - the app window, then Live Charts' own window. A stand-in EA 9.03 through a local relay, the app in
+# Runs todayplan_e2e.js (29 Oct 2026): the live session's plan in Check my bias - the app window, then Live Charts' own window. A stand-in EA 9.03 through a local relay, the app in
 # headless Edge; the pop-up given a computer's size (headless opens them at 784 x 528); then screenshots of that window, dark and light.
 #   python tests/todayplan_run.py [screenshot folder]
 import base64, calendar, functools, http.server, json, os, random, socket, subprocess, sys, tempfile, threading, time, urllib.request
