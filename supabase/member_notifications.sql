@@ -21,6 +21,11 @@ create policy member_notifications_read on public.member_notifications for selec
 drop policy if exists member_notifications_mark on public.member_notifications;
 create policy member_notifications_mark on public.member_notifications for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
+-- a member deletes their own, one by one or all at once (27 Dec 2026)
+grant delete on public.member_notifications to authenticated;
+drop policy if exists member_notifications_delete on public.member_notifications;
+create policy member_notifications_delete on public.member_notifications for delete to authenticated using (user_id = (select auth.uid()));
+
 -- a type the member switched off is not kept either; quiet hours only silence the phone
 create or replace function public.st_notif_wanted(p_user uuid, p_kind text) returns boolean
 language sql stable security definer set search_path to 'public' as $$

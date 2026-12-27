@@ -10,15 +10,17 @@
     var $ = function (s) { return document.querySelector(s); }, btn = $('#nb-btn');
     ok('signed out: no bell', getComputedStyle(btn).display === 'none');
     // a stand-in table, filtered as the app asks
-    var DB = [], updates = [], realFrom = window.__stSB.from.bind(window.__stSB);
+    var DB = [], updates = [], dels = [], delFail = false, realFrom = window.__stSB.from.bind(window.__stSB);
     var ago = function (h) { return new Date(Date.now() - h * 3600000).toISOString(); };
     var add = function (h, kind, body, ref, title, read) { DB.push({ id: DB.length + 1, at: ago(h), kind: kind, title: title || '', body: body, ref: ref || {}, read_at: read ? ago(h) : null }); };
     var table = function () {
-      var f = [], lim = 1e9, head = false, up = null, o = {};
+      var f = [], lim = 1e9, head = false, up = null, del = false, o = {};
       var run = function () { var r = DB.filter(function (x) { return f.every(function (g) { return g(x); }); }).sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+        if (del) { if (delFail) return { error: { message: 'no' } }; dels.push(r.map(function (x) { return x.id; })); DB = DB.filter(function (x) { return r.indexOf(x) < 0; }); return { error: null }; }
         if (up) { updates.push(r.length); r.forEach(function (x) { Object.assign(x, up); }); return { error: null }; }
         return head ? { count: r.length, data: null, error: null } : { data: r.slice(0, lim).map(function (x) { return Object.assign({}, x); }), error: null }; };
-      o.select = function (c, p) { head = !!(p && p.head); return o; }; o.update = function (p) { up = p; return o; }; o.order = function () { return o; }; o.eq = function (k, v) { if (k === 'kind') f.push(function (x) { return x.kind === v; }); return o; };
+      o.select = function (c, p) { head = !!(p && p.head); return o; }; o.update = function (p) { up = p; return o; }; o.order = function () { return o; }; o.delete = function () { del = true; return o; }; o.lte = function (k, v) { f.push(function (x) { return x[k] <= v; }); return o; };
+      o.eq = function (k, v) { if (k === 'kind' || k === 'id') f.push(function (x) { return x[k] === v; }); return o; };
       o.is = function (k) { f.push(function (x) { return x[k] == null; }); return o; }; o.lt = function (k, v) { f.push(function (x) { return x[k] < v; }); return o; };
       o.limit = function (n) { lim = n; return o; }; o.then = function (a, b) { return Promise.resolve(run()).then(a, b); }; return o; };
     var weekAsk = [];
@@ -89,6 +91,25 @@
     btn.click(); await W(100); bg.click(); ok('a press on the dimmed app closes both', pop.hidden && bg.hidden);
     btn.click(); await W(100); document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); ok('a press outside closes it', pop.hidden);
     add(0, 'trade', 'New one', {}); await window.__stBell.load(); ok('one more arrives: 1', n.textContent === '1' && !n.hidden, n.textContent);
+    // deleting (Nestor, 27 Dec 2026: "can i delete notifications? in one go get rid of all of them or one by one?")
+    btn.click(); await W(200);
+    var xs = function () { return pop.querySelectorAll('.nb-del'); }, C = function (k) { return pop.querySelector('[data-nbc="' + k + '"]'); };
+    ok('every notification has its x, inside its row', xs().length === rs().length && [].every.call(xs(), function (x) { var a = x.getBoundingClientRect(), b = x.parentNode.getBoundingClientRect(); return a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5 && a.right <= b.right; }), [xs().length, rs().length]);
+    ok(innerWidth > 560 ? 'PC: the x waits for the mouse' : 'phone: the x is always there, clear of the time', innerWidth > 560 ? getComputedStyle(xs()[1]).opacity === '0' : getComputedStyle(xs()[1]).opacity === '1' && pop.querySelector('.nb-row time').getBoundingClientRect().right <= xs()[0].getBoundingClientRect().left + 8, getComputedStyle(xs()[1]).opacity);
+    var second = rs()[1].getAttribute('data-nb'), third = rs()[2].getAttribute('data-nb'), size = DB.length; xs()[1].click(); await W(200);
+    ok('one x: only that one goes, for good, and the list stays open', !pop.hidden && DB.length === size - 1 && dels.length === 1 && String(dels[0]) === second && rs()[1].getAttribute('data-nb') === third, [dels, DB.length]);
+    delFail = true; xs()[0].click(); await W(300); ok('not taken by the server: it comes back', rs().length === 40 && DB.length === size - 1, rs().length); delFail = false;
+    C('ask').click(); await W(100); ok('Clear all asks first', !!C('yes') && !!C('no') && /Delete them all\?/.test(pop.querySelector('.nb-day').textContent) && DB.length === size - 1);
+    C('no').click(); await W(100); ok('Keep: nothing gone', !!C('ask') && !C('yes') && DB.length === size - 1 && rs().length === 40);
+    F('nudge').click(); await W(300); var others = DB.filter(function (x) { return x.kind !== 'nudge'; }).length;
+    if (others < DB.length) { C('ask').click(); await W(50); C('yes').click(); await W(300); }
+    ok('under Nudges it clears the nudges only', DB.length === others && !rs().length && /None of these/.test(pop.textContent), [DB.length, others]);
+    F('').click(); await W(300); delFail = true; C('ask').click(); C('yes').click(); await W(300);
+    ok('Clear all not taken by the server: the list is back and says so', rs().length === 40 && /Not deleted, try again/.test(pop.textContent) && DB.length === others, pop.querySelector('.nb-day').textContent); delFail = false;
+    C('ask').click(); add(-0.1, 'trade', 'Just landed', {}); C('yes').click(); await W(400);
+    ok('Clear all: every one goes, older ones too, but not one that landed meanwhile', DB.length === 1 && rs().length === 1 && /Just landed/.test(rs()[0].textContent), [DB.length, rs().length]);
+    xs()[0].click(); await W(300); ok('the last one deleted: the empty message', !DB.length && !!pop.querySelector('.nb-none') && !C('ask'));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await W(100);
     document.body.classList.add('mentor-viewing'); ok("a mentor's view has no bell", getComputedStyle(btn).display === 'none'); document.body.classList.remove('mentor-viewing');
     document.documentElement.lang = 'es'; DB.length = 0; await window.__stBell.load(); btn.click(); await W(200);
     ok('empty, in Spanish', /Aún no hay nada/.test(pop.textContent) && /NotificacionesTodo|Notificaciones.*Todo.*Operaciones.*Avisos.*Alertas.*Noticias/.test(pop.textContent) && n.hidden, pop.textContent);
