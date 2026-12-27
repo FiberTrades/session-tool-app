@@ -4796,10 +4796,10 @@ try{if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacInt
   .zk-cr { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 2px; min-width: 0; }
   .zk-cv { white-space: nowrap; } .zk-cv.good { color: var(--good, #4ECD8B); } .zk-cv.bad { color: var(--bad, #E56767); }
   .zk-cp { font-size: 11px; letter-spacing: .02em; color: var(--text-dim); white-space: nowrap; } .zk-cp.good { color: var(--good, #4ECD8B); } .zk-cp.bad { color: var(--bad, #E56767); }
-  .zk-cr small { flex-basis: 100%; font-size: 10px; letter-spacing: 0.06em; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .zk-cr small { flex-basis: 100%; font-size: var(--lb-10); letter-spacing: 0; line-height: 1.35; color: var(--text-dim); }
   .zk-viz .zk-vl { font: 9px 'AppNum', 'Inter', sans-serif; letter-spacing: .06em; fill: var(--text-dim); }
   .wl-cur { white-space: nowrap; }
-  .zk-s { grid-area: s; align-self: start; min-width: 0; font-family: 'AppNum', 'Inter', sans-serif; font-size: 10px; letter-spacing: 0.06em; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .zk-s { grid-area: s; align-self: start; min-width: 0; font-family: 'AppNum', 'Inter', sans-serif; font-size: 10px; letter-spacing: 0.06em; line-height: 1.35; color: var(--text-dim); }   /* a long one takes a second line, never cut (27 Dec 2026) */
   .zk-s:empty { display: none; }
   /* chart cards */
   .zc-chart #equity-chart-wrap, .zch { flex: 1; margin-top: 14px; height: 240px; min-height: 240px; }
@@ -19620,7 +19620,7 @@ try {
           + '<span class="atl-bin-s">' + esc(tr.symbol || '\u2014') + '</span>'
           + '<span class="atl-bin-sd">' + esc(tSide(tr.side) || '\u2014') + '</span>'
           + '<span class="atl-bin-r">' + (tr.result ? '<span class="atl-tag ' + tag + '">' + tResult(tr.result) + '</span>' : '\u2014') + '</span>'
-          + '<span class="atl-bin-n ' + (net > 0 ? 'good' : net < 0 ? 'bad' : '') + '">' + fmtMoney(net) + '</span>'
+          + '<span class="atl-bin-n ' + (net > 0 ? 'good' : net < 0 ? 'bad' : '') + '">' + fmtMoney(net, { cur: tradeCur(tr) }) + '</span>'
           + '<span class="atl-bin-at">' + (isNaN(at.getTime()) ? '' : (e.from === 'review' ? window._stT('removed from the review ', 'quitada de la revisión el ') : window._stT('deleted ', 'eliminada el ')) + at.toLocaleDateString(loc, { day: 'numeric', month: 'short' })) + '</span>'
           + '<button type="button" class="atl-bin-btn put" data-bin-put="' + esc(e.id) + '">' + window._stT('Put back', 'Recuperar') + '</button>'
           + '<button type="button" class="atl-bin-btn drop" data-bin-drop="' + esc(e.id) + '">' + window._stT('Delete for good', 'Eliminar para siempre') + '</button>'
@@ -28329,14 +28329,19 @@ try {
     // Series of 10 — Net / Gross P&L cell. Toggle state is shared with the Statistics tab (single setting).
     function renderSeriesPnlCell() {
       const seriesTrades = scopedSeries.currentSeries || [];
-      const sGross = seriesTrades.reduce((s, t) => s + tradeGross(t), 0);
-      const sCosts = seriesTrades.reduce((s, t) => s + tradeCosts(t), 0);
-      const sNet   = sGross - sCosts;
       const mode = data.settings.pnlView === 'gross' ? 'gross' : 'net';
-      const val  = mode === 'gross' ? sGross : sNet;
+      // a row a currency, as the Statistics card does: pounds and dollars were added up here and called pounds (27 Dec 2026)
+      const byCur = moneyBy(seriesTrades, t => (mode === 'gross' ? tradeGross(t) : tradeNetPL(t)) * tradeCopies(t)), curs = Object.keys(byCur);
       const el = document.getElementById('stat-pnl');
-      if (el) {
-        el.textContent = fmtMoney(val);
+      if (el && curs.length > 1) {
+        const costBy = moneyBy(seriesTrades, t => tradeCosts(t) * tradeCopies(t));
+        el.innerHTML = statCurRows(byCur, (c, v) => { const k = fmtMoney(costBy[c] || 0, { noSign: true, cur: c });
+          return '<span class="zk-cv ' + (v > 0 ? 'good' : v < 0 ? 'bad' : '') + '">' + escHtmlGlobal(fmtMoney(v, { cur: c })) + '</span><small>'
+            + escHtmlGlobal(mode === 'gross' ? zT('before ' + k + ' costs', 'antes de ' + k + ' de costes') : zT('after ' + k + ' costs', 'tras ' + k + ' de costes')) + '</small>'; });
+        statCurCls(el, curs.length, '');
+      } else if (el) {
+        const val = curs.length ? byCur[curs[0]] : 0;
+        el.textContent = curs.length ? fmtMoney(val, { cur: curs[0] }) : fmtMoney(0);
         el.className = 'stat-value' + (val > 0 ? ' good' : val < 0 ? ' bad' : '');
       }
       document.querySelectorAll('#stat-pnl-cell .pnl-toggle-opt').forEach(o => {
@@ -28478,7 +28483,9 @@ try {
         // The R figure now lives on the left "Net R" card; this subtitle shows the series' NET P&L in £
         // (gross − costs), the same net figure as the P&L card. The chart's Y-axis stays in R.
         const _np = (cs || []).reduce((a, tt) => a + ((typeof tradeGross === 'function' ? tradeGross(tt) : 0) - (typeof tradeCosts === 'function' ? tradeCosts(tt) : 0)), 0);
-        _subR.textContent = (cs && cs.length) ? (' · ' + fmtMoney(_np)) : '';
+        const _npBy = moneyBy(cs || [], t => tradeNetPL(t) * tradeCopies(t)), _npC = Object.keys(_npBy);   // a figure a currency, as on the P&L card
+        if (_npC.length > 1) _subR.innerHTML = ' · <span class="st-cur-v">' + _moneyHtml(cs, t => tradeNetPL(t) * tradeCopies(t)) + '</span>';
+        else _subR.textContent = _npC.length ? (' · ' + fmtMoney(_npBy[_npC[0]], { cur: _npC[0] })) : '';
         _subR.className = 'chart-card-subtitle-pct' + ((cs && cs.length) ? (_np >= 0 ? ' good' : ' bad') : '');
       }
     } catch(e) {}
@@ -28542,9 +28549,10 @@ try {
       let netPLHtml = '<span class="label">—</span>';
       let netPLCls = '';
       if (tradesArr.length > 0) {
-        const netPL = tradesArr.reduce((sum, tr) => sum + (tradeNetPL(tr) || 0), 0);
-        netPLHtml = fmtMoney(netPL);
-        netPLCls = netPL > 0 ? 'pl-good' : netPL < 0 ? 'pl-bad' : '';
+        const plBy = moneyBy(tradesArr, tr => tradeNetPL(tr) || 0), plCurs = Object.keys(plBy), netPL = plBy[plCurs[0]] || 0;
+        const two = plCurs.length > 1;   // a line a currency, each in its own colour: never added together (27 Dec 2026)
+        netPLHtml = two ? '<span class="st-cur-v st-cur-2">' + _moneyHtml(tradesArr, tr => tradeNetPL(tr) || 0, true) + '</span>' : fmtMoney(netPL, { cur: plCurs[0] });
+        netPLCls = two ? '' : netPL > 0 ? 'pl-good' : netPL < 0 ? 'pl-bad' : '';
       }
       // Potential R + % Captured for this series — each gets its own cell so the columns line
       // up cleanly across rows. Computed from winning trades that have potentialR logged. If no
@@ -30648,9 +30656,10 @@ try {
     const fm = v => (typeof fmtMoney === 'function' ? fmtMoney(Math.abs(v), { noSign: true }) : String(Math.round(Math.abs(v))));
     let cum = 0; const cumR = cs.map(t => (cum += rOf(t)));
     const costs = cs.reduce((s, t) => s + tradeCosts(t) * cp(t), 0);
-    const fmC = statsCurs(cs).length > 1 ? fmtMoneyBy(moneyBy(cs, t => tradeCosts(t) * cp(t)), { noSign: true }) : fm(costs);   // never £ + $ (27 Oct 2026)
-    set('zs-v-pnl', zMiniBars(cs.map(net)));
-    txt('zs-s-pnl', cs.length ? (data.settings && data.settings.pnlView === 'gross' ? zT('before ' + fmC + ' costs', 'antes de ' + fmC + ' de costes') : zT('after ' + fmC + ' costs', 'tras ' + fmC + ' de costes')) : '');
+    const cBy = moneyBy(cs, t => tradeCosts(t) * cp(t)), multi = Object.keys(cBy).length > 1;   // two currencies: each row above carries its own costs, and the bars are in R
+    const fmC = Object.keys(cBy).length ? fmtMoneyBy(cBy, { noSign: true }) : fm(costs);
+    set('zs-v-pnl', zMiniBars(cs.map(multi ? rOf : net)));
+    txt('zs-s-pnl', cs.length && !multi ? (data.settings && data.settings.pnlView === 'gross' ? zT('before ' + fmC + ' costs', 'antes de ' + fmC + ' de costes') : zT('after ' + fmC + ' costs', 'tras ' + fmC + ' de costes')) : '');
     set('zs-v-netr', zSpark([0].concat(cumR), cumR.length && cumR[cumR.length - 1] < 0 ? Z_R : Z_G));
     const tracked = cs.filter(t => t.result === 'Win' && typeof t.potentialR === 'number' && !isNaN(t.potentialR));
     const capR = tracked.reduce((s, t) => s + (parseFloat(t.r) || 0), 0), potR = tracked.reduce((s, t) => s + (t.potentialR || 0), 0);
@@ -37981,7 +37990,7 @@ try {
       k(t('mtbl.result'), tr.result ? esc(tResult(tr.result)) : '—', tone) +
       k(t('mtbl.realrp'), tr.result ? esc(realR) + 'R' : '—', rr > 0.005 ? 'up' : rr < -0.005 ? 'dn' : '', tr.result ? realP : '') +
       k(t('mtbl.rp'), aR != null ? aR.toFixed(2) + 'R' : '—', '', aP != null ? aP.toFixed(0) + u : '') +
-      k(t('mtbl.net'), net != null ? esc(fmtMoney(net)) : '—', net > 0 ? 'up' : net < 0 ? 'dn' : '') +
+      k(t('mtbl.net'), net != null ? esc(fmtMoney(net, { cur: tradeCur(tr) })) : '—', net > 0 ? 'up' : net < 0 ? 'dn' : '') +
       k(t('mtbl.hold'), esc(formatMinutes(holdMinutes(tr)) || '—'), '', tr.entryTime || '') +
       k(t('mtbl.side'), esc(tSide(tr.side) || '—'), '', tr.type || '');
   }

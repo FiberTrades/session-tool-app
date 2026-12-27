@@ -25,7 +25,7 @@
     // the 70K: +£500, -£200 (costs £10 + £5); OneFunded: +$100, -$40 (costs $4 + $2)
     var list = [tr(A, 500, 10), tr(B, 100, 4), tr(A, -200, 5), tr(B, -40, 2)];
     var load = function () { data.history = []; data.currentSeries = list.slice(); rebuildSeriesByDate(); };
-    var draw = async function () { try { document.querySelector('.tab[data-page="trades"]').click(); } catch (e) {} await W(300); try { renderTradesStats(); } catch (e) { ok('renderTradesStats ran', false, String(e && e.stack || e)); } await W(300); };
+    var draw = async function () { try { document.querySelector('.tab[data-page="trades"]').click(); } catch (e) {} await W(300); try { renderTradesStats(); } catch (e) { ok('renderTradesStats ran', false, String(e && e.stack || e)); } await W(1200); };
     var stx = async function (k) { var b = document.querySelector('.stx-tab[data-stx="' + k + '"]'); if (b) b.click(); await W(350); };
     var txt = function (id) { var el = document.getElementById(id); return el ? el.innerText.replace(/\s+/g, ' ').trim() : ''; };
     var eq = function () { var c = document.getElementById('equity-chart'); return c && c._eq; };
@@ -99,6 +99,15 @@
       ok('phone: the split balance fits its card', kb && kc && kb.getBoundingClientRect().right <= kc.getBoundingClientRect().right + 1, kb && kc && [kb.getBoundingClientRect().right, kc.getBoundingClientRect().right, kb.scrollWidth, kb.clientWidth]);
       ['balance', 'pnl', 'costs'].forEach(function (k) { var bd = clear('kpi-' + k, 'zk-v-' + k); ok('phone: ' + k + ' card clear of its chart, inside its card', bd.length === 0, bd); });
     }
+
+    // Series of 10 (Nestor, 27 Dec 2026: "why is this getting cut off?"): the same row a currency, nothing cut; its bars, past series and window too
+    document.querySelector('.tab[data-page="stats"]').click(); await W(500); try { renderStats(); } catch (e) {} await W(300);
+    var p10 = rows('stat-pnl');
+    ok('Series of 10, net P&L: a row a currency, never one sum', p10.length === 2 && /£285\.00 after £15\.00 costs/.test(p10[0]) && /\$54\.00 after \$6\.00 costs/.test(p10[1]), p10);
+    var bd10 = clear('stat-pnl', 'zs-v-pnl'); ok('...clear of its chart and inside the card', bd10.length === 0, bd10);
+    var cut = function () { return Array.prototype.filter.call(document.querySelectorAll('.zk-s, .zk-cr small, .zk-cv'), function (e) { return e.offsetWidth && (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' || e.scrollHeight > e.clientHeight + 2 && getComputedStyle(e).overflow === 'hidden'); }).map(function (e) { return e.id + ' ' + e.textContent; }); };
+    ok('...the equity curve\'s title says both too', /£285\.00/.test(txt('equity-curve-sub-r')) && /\$54\.00/.test(txt('equity-curve-sub-r')) && !/339/.test(txt('equity-curve-sub-r')), txt('equity-curve-sub-r'));
+    ok('...no small line cut on the page', cut().length === 0, cut());
 
     // one account in view: its own currency, no switch
     var diag = function () { return { same: window.__scD === data, scope: data.viewScope, accs: (data.accounts || []).map(function (a) { return [a.id, a.name, a.currency, a.startingBalance, !!a.demo]; }), n: (data.currentSeries || []).length, base: getScopedBaseline(), paid: getScopedPaidOut(), tr: filterByScope(getAllLifetimeTrades()).map(function (t) { return [t.id, t.accountId === B.id ? 'B' : t.accountId === A.id ? 'A' : t.accountId, tradeGross(t), tradeCosts(t), tradeCopies(t)]; }) }; };
