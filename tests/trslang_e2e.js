@@ -140,6 +140,25 @@
     var q19 = [['que buena', 'nice one'], ['que buena Nestor', 'nice one Nestor'], ['biennnnn', 'nice'], ['que buena idea', 'que buena idea'], ['muy bien', 'muy bien']];
     var q19Bad = q19.filter(function (c) { return P(c[0], 'en').back !== c[1]; }).map(function (c) { return [c[0], P(c[0], 'en').back]; });
     check('"que buena" alone or before a name is "nice one"; "que buena idea" is left to the translator', q19Bad.length === 0, q19Bad);
+    // weekly check-up 26 Dec 2026
+    var d26 = [['PDH taken and tanking', 'PDH taken and dropping hard'], ['rejected after taking high', 'rejected after taking out the previous high'],
+      ['i knew it was cooked as soon as we started', 'I knew it was ruined as soon as we started'], ['this session is cooked lol', 'this session is ruined jaja'],
+      ['so not holding my breath', 'so not getting my hopes up'], ['chances are still goes up but price should melt', 'most likely still goes up but price should drop hard'],
+      ['if this range doesnt stop price from melting', "if this range doesn't stop price from dropping hard"], ['class that as be', 'count that as BE'],
+      ['could have sold there i guess', 'I could have sold there I guess'], ['run aisa high in discount location', 'take out el máximo de Asia in discount location'],
+      ['surely Asia high will be taken!', 'surely el máximo de Asia will be taken!'], ["Don't shit the bed", "Don't mess it up"], ['they gonna put me through it today', 'they going to make me suffer today'],
+      ['your saved for abit', "you're saved for a bit"], ['Id be shock if i dont TP', "I'd be shock if I don't reach TP"], ['Please help me TP!!', 'Please help me reach TP!!'],
+      ['more likely take your stop after the high', 'more likely take your stop loss after the high'], ['but will my stop be taken first?', 'but will my stop loss be taken first?'],
+      ['but your be so dont matter now', "but you're at BE so don't matter now"], ['yea nice thought u be in that', 'yes, nice, I thought you would be in that'],
+      ['yep nice thinking the same', 'yes, nice, I was thinking the same'], ['so annoying i almost got in that move', 'so annoying, I almost got in that move'], ['so we could range', 'so, we could go sideways'],
+      ['i got BEd again', 'I closed at BE again']];
+    var d26Bad = d26.filter(function (c) { return P(c[0], 'es').back !== c[1]; }).map(function (c) { return { in: c[0], got: P(c[0], 'es').back, want: c[1] }; });
+    check('26 Dec chat: taking high, tanking, cooked, melt, run Asia high, as be, your stop be, shit the bed (' + d26.length + ' lines)', d26Bad.length === 0, d26Bad);
+    var k26 = ['I am going to bed', 'the bed is made', 'it was cooked in oil', 'she cooked for us', 'the ice will melt', 'the chances are high', 'the chances are still good', 'he is taking high doses',
+      'the London high street', 'we have a wide range', 'the price range is small', 'move your BE to the low', 'I could have it', 'that is a nice thought', 'we thought they were in', 'the fish tank is big'];
+    var k26Bad = k26.filter(function (k) { return P(k, 'es').back !== k; });
+    check('ordinary English is left alone (going to bed, cooked in oil, ice melts, chances are high, high street, price range)', k26Bad.length === 0, k26Bad.map(function (k) { return [k, P(k, 'es').back]; }));
+    check('"toma ya" alone is "boom"; "toma ya el dinero" is left to the translator', P('toma ya', 'en').back === 'boom' && P('toma ya!', 'en').back === 'boom!' && P('toma ya el dinero', 'en').back === 'toma ya el dinero', [P('toma ya', 'en').back, P('toma ya el dinero', 'en').back]);
     var pp = P('2 pips before NFP', 'es');
     check('pips and NFP are kept as typed (not "pepitas", "PFN")', /^2 ZXQ\d+QXZ before ZXQ\d+QXZ$/.test(pp.out), pp.out);
     // whole path with a stand-in translator that hands back what it was sent (and adds a full stop, as Google does)
@@ -172,6 +191,14 @@
     for (var dk = 0, du = ['ik', 'I know', 'defo', 'fuck me', 'stop', 'fair play', 'oh well', 'yep true', 'yea your right', 'moring', 'looking good', 'sounds like a plan', 'oooh nice', 'WELL WELL WELL', 'Yooo', 'haha']; dk < du.length; dk++) d3.push(await window.stTranslateText(du[dk], 'auto', 'es'));
     check('19 Dec short replies: ik, defo, fuck me, stop, fair play, oh well, yea your right, moring, looking good, haha',
       d3.join('|') === 'lo sé|lo sé|seguro|joder|para|bien hecho|bueno, en fin|sí, cierto|sí, tienes razón|buenos días|tiene buena pinta|me parece bien|oh, qué bien|vaya, vaya, vaya|ey|jaja', d3);
+    var d4 = [];
+    for (var dm = 0, dt = ['true', 'wow', 'knew it', 'whooopsies', 'yeah nice', 'u should have', '50% continue']; dm < dt.length; dm++) d4.push(await window.stTranslateText(dt[dm], 'auto', 'es'));
+    check('26 Dec short replies: true, wow, knew it, whooopsies, yeah nice, u should have, 50% continue',
+      d4.join('|') === 'cierto|vaya|lo sabía|ups|sí, qué bien|deberías haberlo hecho|continuación del 50%', d4);
+    var p26 = await window.stTranslateText('gap abierta; el próximo día de negociación; he aceptado operaciones; he aceptado el plan', 'en', 'es');
+    check('26 Dec repairs: gap abierto, día de trading, he hecho operaciones; "he aceptado el plan" stays', p26 === 'gap abierto; el próximo día de trading; he hecho operaciones; he aceptado el plan.', p26);
+    var m26 = await window.stTranslateText('el máximo de Asia será tomada; la entrada fue tomada', 'en', 'es');
+    check('a high is "tomado", an entry stays "tomada"', m26 === 'el máximo de Asia será tomado; la entrada fue tomada.', m26);
     var n1 = await window.stTranslateText('cuando hago negocios; hacer negocios', 'en', 'es');
     check('"when I trade" is "cuando opero", not "hago negocios"', n1 === 'cuando opero; operar.', n1);
     var g1 = await window.stTranslateText('el 50% de una gama 15m y veo los oficios; la gama', 'en', 'es');
