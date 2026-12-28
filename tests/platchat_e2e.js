@@ -34,7 +34,9 @@
     };
     DB.channel_messages.sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; });   // newest first, as the database's order() hands them
     var MEMBERS = [{ id: ADMIN, name: 'Nestor', avatar: '', plan: 'comp', paid: true, is_admin: true }, { id: TROY, name: 'Troy', avatar: '', plan: 'comp', paid: true, is_admin: false }];
+    var chDown = true;   // the channel list doesn't arrive at first (28 Dec 2026, a connection dropping packets)
     var runQ = function (st) {
+      if (chDown && st.table === 'channels' && st.op === 'select') return { data: null, error: { message: 'TypeError: Failed to fetch' } };
       var rows = DB[st.table] || [], match = function (r) { return st.filters.every(function (x) { return x[2] === 'in' ? x[1].indexOf(r[x[0]]) > -1 : String(r[x[0]]) === String(x[1]); }); };
       if (st.op === 'insert') { var p = Array.isArray(st.payload) ? st.payload : [st.payload]; p.forEach(function (x) { (DB[st.table] = DB[st.table] || []).push(Object.assign({ id: 'n' + Math.random(), created_at: new Date().toISOString() }, x)); }); return { data: st.selectAfter ? p : null, error: null, status: 201 }; }
       if (st.op !== 'select') return { data: null, error: null };
@@ -73,6 +75,17 @@
     await W(1500);
     var win = document.getElementById('stpr-win'), $ = function (s) { return document.querySelector(s); };
     var root = function () { return document.getElementById('dcx-root'); };
+    // 28 Dec 2026, Nestor of an empty panel: "any idea why the chat isnt loading?" - it gave up after 6 seconds, for good, and said nothing
+    var raw = function () { return window.__stPlatChat.raw(); }, nt = function () { var n = raw() && raw().querySelector('.pl-chnote'); return n ? n.getAttribute('data-k') + '|' + n.textContent : ''; };
+    for (k = 0; k < 60 && !/^lost/.test(nt()); k++) await W(250);
+    check('the channel list does not arrive: the panel says so instead of staying empty', /^lost\|The chat hasn’t loaded yet\./.test(nt()), nt()); var nb = raw().querySelector('.pl-chnote').getBoundingClientRect(), rbx = raw().getBoundingClientRect(); check('...inside the panel', !rbx.width || (nb.left >= rbx.left && nb.right <= rbx.right + 1), [nb.left, nb.right, rbx.left, rbx.right]);
+    chDown = false;
+    for (k = 0; k < 60 && !(window.__stSessChat.state().shown && root() && raw().contains(root())); k++) await W(250);
+    check('...and once the connection is back it loads by itself, the words gone', window.__stSessChat.state().shown && raw().contains(root()) && nt() === '', [window.__stSessChat.state(), nt()]);
+    var slot0 = window.__stPlatChat.slot; window.__stPlatChat.slot = function () { return null; }; window.__stSessChat.sync();
+    check('the chat open in the Community tab: said here', /^comm\|The chat is open in the Community tab/.test(nt()), nt());
+    window.__stPlatChat.slot = slot0; window.__stSessChat.sync(); await W(1500); window.__stSessChat.sync();
+    check('...and back when it is left', window.__stSessChat.state().shown && raw().contains(root()) && nt() === '', [window.__stSessChat.state(), nt()]);
 
     if (!phoneNow) {
       var rb = function (k) { return $('.plat-rail [data-plr="' + k + '"]'); }, col = function () { return $('.plat-right').getBoundingClientRect(); };
@@ -121,7 +134,7 @@
       var side = $('.plat-right > .pl-ch');
       check('the Community chat itself is in it (one chat, moved in), with its members', !!root() && side.contains(root()) && root().classList.contains('dcx-embed') && root().classList.contains('dcx-plat') && !!document.getElementById('dcx-mtoggle'), [!!root(), root() && root().className]);
       var hid = function (id) { var e = document.getElementById(id); return !e || getComputedStyle(e).display === 'none'; };
-      check('...#session-chat only: no channel list, no burger, no DMs (Community keeps those)', hid('dcx-burger') && hid('dcx-dm-btn') && (!$('#dcx-root .dcx-side') || getComputedStyle($('#dcx-root .dcx-side')).display === 'none'), [hid('dcx-burger'), hid('dcx-dm-btn')]);
+      check('...#session-chat only: no channel list, no burger; its DMs button there (2 Dec 2026)', hid('dcx-burger') && !hid('dcx-dm-btn') && (!$('#dcx-root .dcx-side') || getComputedStyle($('#dcx-root .dcx-side')).display === 'none'), [hid('dcx-burger'), hid('dcx-dm-btn')]);
       var tabp = ($('.tab[data-page="community"] svg path') || {}).getAttribute, cpath = tabp ? $('.tab[data-page="community"] svg path').getAttribute('d') : '';
       var csv = $('.plat-rail [data-plr="ch"] svg');   // the rail has its own solid set since 6 Nov 2026 (to sit with the hawk's head), the Community tab keeps its line bubble
       check('the Chat icon is the rail\'s solid speech bubble', !!cpath && !!csv && csv.getAttribute('fill') === 'currentColor' && !csv.getAttribute('stroke') && /^M21\.3 11\.4/.test((csv.querySelector('path') || { getAttribute: function () { return ''; } }).getAttribute('d')), [cpath, csv && csv.outerHTML.slice(0, 120)]);

@@ -63792,7 +63792,7 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
           if(!_emb.on) return;
           var c=_chanBySlug(slug);
           if(!c){ if(++tries<20) setTimeout(go, 300); else if(cb) cb(false); return; }
-          if(_chanLocked(c)){ if(cb) cb(false); return; }
+          if(_chanLocked(c)){ if(cb) cb(false, 'locked'); return; }
           if(!cur || cur.id!==c.id) selectChannel(c);
           if(cb) cb(true);
           /* open()'s own load may land after this and pick the last channel - keep #session-chat */
@@ -63963,6 +63963,8 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
       var go = function () { if (!stop) ml.scrollTop = ml.scrollHeight; };
       go(); Wd.requestAnimationFrame(go);
       [150, 500, 1000, 1800, 2600].forEach(function (ms) { pinT.push([Wd, Wd.setTimeout(go, ms)]); });
+      // messages that come later than that, on a slow connection: still at the very top, untouched - to the newest too (28 Dec 2026)
+      [3500, 5000, 8000, 12000, 20000].forEach(function (ms) { pinT.push([Wd, Wd.setTimeout(function () { if (ml.scrollTop <= 2) go(); }, ms)]); });
     }
     function setMin(on) {
       try { if (window.__stPlatChat && window.__stPlatChat.set) window.__stPlatChat.set(!on); } catch (e) {}
@@ -63982,16 +63984,35 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
       ensure();
       if (!host.hidden && window.STCommunity && STCommunity.embedded && STCommunity.embedded()) { apply(); return; }
       if (!window.STCommunity || !STCommunity.embedIn) return;
+      if (busy && Date.now() - busy < 9000) return; busy = Date.now();   // one load at a time
       var slug = 'session-chat';   // only #session-chat: the traders online in the session (Nestor, 27 Oct 2026); Community has the rest
-      var done = function (yes) {
-        ok = yes;
+      var done = function (yes, why) {
+        ok = yes; busy = 0; tryAt = yes ? 0 : Date.now() + (why === 'locked' ? 60000 : 2500); lost = !yes; locked = !yes && why === 'locked';
         if (!yes) { host.hidden = true; try { STCommunity.unembed(); } catch (e) {} return; }
         host.hidden = false; css(D()); try { var r0 = D().getElementById('dcx-root'); if (r0) r0.classList.add('dcx-plat'); } catch (e) {}
-        minBtn(); watch(); apply();
+        minBtn(); watch(); apply(); note();
         if (!isMin()) toLatest();
         try { var _r = D().getElementById('dcx-root'), _on = localStorage.getItem('st_sesschat_members') === '1'; if (_r) _r.classList.toggle('sc-members-on', _on); var _mt = D().getElementById('dcx-mtoggle'); if (_mt) _mt.setAttribute('aria-pressed', _on ? 'true' : 'false'); } catch (x) {}
       };
       STCommunity.embedIn(slot, slug, done);
+    }
+    /* The panel says what the chat is doing (Nestor, 28 Dec 2026, of an empty panel: "any idea why the chat isnt loading?"). His connection
+       was dropping packets: the channel list took longer than its 6 seconds, that counted as "no chat here" and it was never asked for
+       again. Now it is asked for again until it comes, and the panel is never just blank. */
+    var busy = 0, tryAt = 0, lost = false, locked = false;
+    function note() {
+      try {
+        var raw = window.__stPlatChat && window.__stPlatChat.raw ? window.__stPlatChat.raw() : null; if (!raw) return;
+        var n = raw.querySelector('.pl-chnote'), here = !!(host && !host.hidden && host.parentNode === raw);
+        if (here || !signedIn()) { if (n) n.remove(); return; }
+        var k = !platSlot() ? 'comm' : locked ? 'lock' : lost ? 'lost' : 'load';
+        if (!n) { n = raw.ownerDocument.createElement('div'); n.className = 'pl-chnote'; n.setAttribute('role', 'status'); raw.insertBefore(n, raw.firstChild); }
+        var tx = k === 'comm' ? T2('The chat is open in the Community tab. Leave that tab and it comes back here.', 'El chat está abierto en la pestaña Comunidad. Sal de esa pestaña y vuelve aquí.')
+          : k === 'lock' ? T2('The session chat isn’t available on this account right now.', 'El chat de la sesión no está disponible en esta cuenta ahora mismo.')
+          : k === 'lost' ? T2('The chat hasn’t loaded yet. Your connection may be slow: it keeps trying by itself.', 'El chat aún no ha cargado. Puede que tu conexión vaya lenta: sigue intentándolo solo.')
+          : T2('Loading the chat…', 'Cargando el chat…');
+        if (n.textContent !== tx) n.textContent = tx; n.setAttribute('data-k', k);
+      } catch (e) {}
     }
     function hide() {
       if (!host || host.hidden) return;
@@ -63999,11 +64020,12 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
       try { var _r2 = D().getElementById('dcx-root'); if (_r2) _r2.classList.remove('sc-members-on', 'dcx-plat'); } catch (e) {}
       try { if (STCommunity.embedded && STCommunity.embedded()) STCommunity.unembed(); } catch (e) {}
     }
-    function sync() {
+    function sync() { sync1(); note(); }
+    function sync1() {
       try {
         if (!signedIn()) { hide(); return; }
         if (liveUi()) {
-          if (ok !== false) show();
+          if (ok !== false || Date.now() >= tryAt) show();
           try { var inp = D().getElementById('dcx-input'), ph = T2('Message #session-chat', 'Mensaje en #session-chat'); if (inp && host && !host.hidden && inp.placeholder !== ph) inp.placeholder = ph; } catch (e) {}   // short, so it fits the panel on one line
           try { if (host && !host.hidden && ok && STCommunity.curSlug && STCommunity.embedded()) { var cs = STCommunity.curSlug(); if (cs && cs !== 'session-chat') STCommunity.embedIn(slot, 'session-chat', function () {}); } } catch (e) {}   // never another channel here
           return;
@@ -94708,6 +94730,7 @@ window.__stAZ = (function () {
   @media (hover: hover) { .pl-otb .stpr-snapi:hover { background: var(--pl-pane); color: var(--pl-dn); } }
   .pl-chslot { flex: 1 1 auto; min-height: 0; min-width: 0; max-width: 100%; display: flex; flex-direction: column; overflow-x: clip; }   /* the chat never spills past the panel's right edge (2 Dec 2026) */
   .pl-chslot .st-sesschat { margin: 0; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; animation: none; }
+  .pl-chnote { margin: auto; padding: 24px 28px; max-width: 300px; text-align: center; font: 400 13px/1.55 'AppNum','Inter',sans-serif; color: var(--pl-dim); }   /* what the chat is doing while it isn't here (28 Dec 2026) */
   .pl-chslot .st-sc-barf { display: none !important; }
   .pl-chslot .st-sc-slot { flex: 1 1 auto; min-height: 0; display: flex !important; opacity: 1 !important; }
   .pl-chslot .st-sc-slotin { flex: 1 1 auto; min-height: 0; min-width: 0; max-width: 100%; display: flex; flex-direction: column; overflow: visible; }
@@ -102049,6 +102072,7 @@ window.__stAZ = (function () {
     plTxt(hd.querySelector('b'), ti); plTxt(hd.querySelector('small'), su || ''); }
   function phChatEnd(){ var go = function(){ try { var m = PH.el && PH.el.chs && PH.el.chs.querySelector('.dcx-msgs'); if (m) m.scrollTop = m.scrollHeight; } catch (e) {} }; setTimeout(go, 60); setTimeout(go, 600); }
   window.__stPlatChat = {
+    raw: function(){ return !PL.on ? null : PL.ph ? ((PH.el && PH.el.chslot) || null) : (PL.el.right ? PL.el.right.querySelector('.pl-chslot') : null); },   // the panel's place for the chat, whether it may be there or not
     slot: function(){ if (!PL.on) return null; var sl = PL.ph ? ((PH.el && PH.el.chslot) || null) : (PL.el.right ? PL.el.right.querySelector('.pl-chslot') : null); if (!sl) return null;
       if (sl.ownerDocument !== document) return document.querySelector('#page-community.active') ? null : sl;   // Live Charts in its own window: its chat there, whatever tab this one shows (unless it is Community, which has it)
       return document.querySelector('#page-livecharts.active') ? sl : null; },
