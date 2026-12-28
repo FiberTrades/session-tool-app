@@ -57,7 +57,7 @@
     ok('Play stops by itself when price reaches it, on that candle', !S().playing && L.hitAt === hitBar.time && S().now > hitBar.time && S().now <= hitBar.time + 3 * 3600, [hhmm(S().now), L.hitAt && hhmm(L.hitAt), hhmm(hitBar.time)]);
     ok('and says so: Alert: price reached ' + target + ' at ' + hhmm(hitBar.time), flash().indexOf('Alert: price reached ' + target.toFixed(5) + ' at ' + hhmm(hitBar.time)) === 0, flash());
     P._render(); await W(150);
-    ok('reached: the line dashed, its bell dimmed', hlT().some(function (t) { return /^\|2$/.test(t); }) && pane()._bells.length === 1 && pane()._bells[0].hit && bpx(pane()._bells[0].x, pane()._bells[0].y - 2)[3] < 140, [hlT(), pane()._bells]);
+    ok('reached: the line dashed, its bell dimmed', hlT().some(function (t) { return /^\|2$/.test(t); }) && pane()._bells.length === 1 && pane()._bells[0].hit && bpx(pane()._bells[0].x, pane()._bells[0].y - 2)[0] < dome[0] - 60, [hlT(), pane()._bells]);
     P._step(); P._step(); await W(60);
     ok('playing on, it does not stop there again', !L.hitAt === false && L.hitAt === hitBar.time);
 
@@ -65,7 +65,7 @@
     DW.sel = DW.list.indexOf(L); DW.at = pane(); P._render(); P._dr(); await W(30);
     DW.sel = null; DW.noProps = false; P._props(); await W(20);
     // a press on its bell picks the line: its toolbar opens
-    var bl2 = pane()._bells[0]; mev('mousedown', bl2.x, bl2.y - 7); mev('mouseup', bl2.x, bl2.y - 7); await W(60);
+    var bl2 = pane()._bells[0]; mev('mousemove', bl2.x, bl2.y - 7); await W(60); mev('mousedown', bl2.x, bl2.y - 7); mev('mouseup', bl2.x, bl2.y - 7); await W(60);
     var bar = document.querySelector('.stdb-bar'), ab = bar && bar.querySelector('[data-db="alert"]');
     ok('a press on the bell picks its line and opens its toolbar, with the alert (the bell) in it', DW.sel === DW.list.indexOf(L) && bar && bar.style.display === 'flex' && ab, [DW.sel, bar && bar.style.display]);
     P._dbar().open('more'); await W(20);
