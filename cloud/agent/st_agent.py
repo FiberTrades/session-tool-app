@@ -38,6 +38,7 @@ SEED_SERVERS = "/opt/st/servers-all.dat"      # MT5's server list: FTMO's plus 2
 SEED_FTMO = "/opt/st/servers-ftmo.dat"        # FTMO's alone, the first seed - kept as the backup
 POLL = 10
 HEARTBEAT = 60              # seconds between status reports while nothing changes
+QUIET_WAIT = [300, 900, 3600]   # how long the EA may be silent before a restart, longer after each one that brought nothing back
 EA_QUIET = 300              # the EA writes "MM alive" to its log every minute: 5 minutes of silence = it stopped
 BOOT_INI_TTL = 120          # seconds the start file (with the password) may live
 NO_SIGNIN = 240             # seconds after a start with no sign-in and no word from the broker: the member is told to check the server
@@ -62,6 +63,31 @@ def fx_paused():
     if wd == 5 or (wd == 4 and m >= 16 * 60 + 55) or (wd == 6 and m < back):
         return True
     return 16 * 60 + 55 <= m < back
+
+
+def late_open():
+    """The first hour of the week (Sunday 17:20 to 18:20 New York time): some brokers send prices an hour after the rest. 27 Dec 2026:
+    TTTMarkets began at 18:00, and both its MT5s were restarted every 5 minutes until then as "stopped answering"."""
+    t = datetime.now(NY)
+    return t.weekday() == 6 and t.hour * 60 + t.minute < 18 * 60 + 20
+
+
+def ea_age(ad):
+    """Seconds since the EA last wrote to its log. None: no log."""
+    el = glob.glob(os.path.join(ad, "MQL5", "logs", "*.log"))
+    return (time.time() - max(os.path.getmtime(f) for f in el)) if el else None
+
+
+def ea_alive(ad, s):
+    """The EA writes its line now, not only the one it writes when it starts: its broker is sending prices."""
+    q = ea_age(ad)
+    return time.time() - s.get("started", 0) > EA_QUIET and q is not None and q < 120
+
+
+def peer_alive(acc):
+    """Another account on the same broker server has a working EA: prices are coming, so a silent one here is its own trouble."""
+    return any(o.get("server") == acc["server"] and o.get("adir") and ea_alive(o["adir"], o)
+               for k, o in state.items() if k != acc["id"])
 
 
 def log(*a):
@@ -537,6 +563,7 @@ def seek(acc):
 def check(acc):
     s = state.get(acc["id"]) or {}
     ad = adir_of(acc)
+    s["server"], s["adir"] = acc["server"], ad
     up = updating(acc["login"])
     if up is not None:
         report(acc, "starting", "MT5 is installing its own update.")
@@ -582,15 +609,28 @@ def check(acc):
     if signed:
         # the EA itself: it writes "MM alive" to its log every minute, so a log quiet for EA_QUIET means it stopped
         # (MT5 still signed in, nothing managing the trades) - say so and start MT5 again
-        el = glob.glob(os.path.join(ad, "MQL5", "logs", "*.log"))
-        quiet = (time.time() - max(os.path.getmtime(f) for f in el)) if el else None
-        if time.time() - s.get("started", 0) > EA_QUIET and (quiet is None or quiet > EA_QUIET) and not fx_paused():
+        # - unless its broker isn't sending prices, when every EA there is quiet. Nothing here says which it is for sure, so each restart that
+        # brings nothing back makes the next wait longer, and the member is told only when it lasts (28 Dec 2026, Nestor: "these alerts make
+        # the app look broken").
+        up_for, age = time.time() - s.get("started", 0), ea_age(ad)
+        quiet = up_for if age is None else min(age, up_for)
+        n = s.get("quiet_fails", 0)
+        if ea_alive(ad, s):
+            n = s["quiet_fails"] = 0
+            s["quiet_since"], s["silent"] = None, False
+        elif quiet > QUIET_WAIT[min(n, len(QUIET_WAIT) - 1)] and not fx_paused() and (not late_open() or peer_alive(acc)):
+            s["quiet_since"] = s.get("quiet_since") or time.time()
             report(acc, "error", "The EA stopped answering; MT5 is being started again.")
             stop(acc)
-            s["fails"] = s.get("fails", 0) + 1
-            s["next"] = time.time() + RESTART_BACKOFF[min(s["fails"] - 1, len(RESTART_BACKOFF) - 1)]
+            s["quiet_fails"] = n + 1
+            s["next"] = time.time() + RESTART_BACKOFF[0]
             return
+        elif n >= 2 and up_for > EA_QUIET and not fx_paused() and (peer_alive(acc) or time.time() - (s.get("quiet_since") or time.time()) > 3600):
+            s["silent"] = True
         s["fails"] = 0
+        if s.get("silent"):                      # told, and it stays told until the EA answers
+            report(acc, "error", "No sign of the EA since MT5 was started again. If %s is open, check this account in MT5." % acc["server"])
+            return
         if acc.get("leaving") and leave(acc, s, lines):
             return
         report(acc, "running", "Signed in on %s" % acc["server"])

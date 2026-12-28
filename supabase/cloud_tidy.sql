@@ -92,8 +92,9 @@ create or replace function public.st_cloud_watch_due() returns boolean
 language sql stable security definer set search_path to 'public' as $$
   select exists (
     select 1 from public.cloud_mt5
-     where (status in ('running', 'starting') and coalesce(status_at, created_at) < now() - interval '4 minutes' and coalesce(alert_state, '') <> 'down')
-        or (status = 'error' and coalesce(alert_state, '') <> 'error')
+     where (status in ('running', 'starting') and coalesce(status_at, created_at) < now() - interval '10 minutes' and coalesce(alert_state, '') <> 'down')
+        or (status = 'error' and coalesce(alert_state, '') <> 'error'
+            and (coalesce(status_msg, '') not like 'The EA stopped answering%' or down_since < now() - interval '10 minutes'))   -- 28 Dec 2026: one that heals by itself is not told
         or (alert_state is not null and status = 'running' and status_at > now() - interval '2 minutes')
   ) or exists (select 1 from public.cloud_mt5_removed where told_at is null)
   or exists (

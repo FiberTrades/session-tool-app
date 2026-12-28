@@ -75,6 +75,7 @@ function cloudMsgEs(m: string): string {
   let g = x(/^MT5 could not sign in \((.*)\):/);
   if (g[0]) return `MT5 no pudo iniciar sesión (${/^invalid account$/i.test(g[1]) ? "cuenta no válida" : g[1]}): revisa el login, la contraseña y el servidor; después quita la cuenta y vuelve a añadirla.`;
   if (/^The EA stopped answering/.test(s)) return "El EA dejó de responder; MT5 se está reiniciando.";
+  g = x(/^No sign of the EA since MT5 was started again\. If (.+) is open/); if (g[0]) return `El EA no da señales desde que se reinició MT5. Si ${g[1]} está abierto, revisa esta cuenta en MT5.`;
   if (/^The password could not be read/.test(s)) return "No se pudo leer la contraseña. Quita la cuenta y vuelve a añadirla.";
   if (/^MT5 is starting/.test(s)) return "MT5 está arrancando.";
   if (/^MT5 is installing its own update/.test(s)) return "MT5 está instalando su propia actualización.";
@@ -88,12 +89,13 @@ function cloudMsgEs(m: string): string {
 
 /* Cloud MT5's alarm (23 Oct 2026, Nestor: "yes start 2"). st_minute_tick posts { mode:"cloud" } only when
    st_cloud_watch_due() finds something to say. The server's agent reports each account every minute, so a status
-   older than 4 minutes means the server (or its agent) stopped; 'error' is the agent's own report (the EA went
+   older than 10 minutes (4 until 28 Dec 2026) means the server (or its agent) stopped; 'error' is the agent's own report (the EA went
    quiet, MT5 couldn't sign in); and a member who was told is told again when it runs once more. One push per
    incident (alert_state), kind "cloud": always sent, except in the member's quiet hours. */
+const LASTS = 10 * 60000;
 async function cloudWatch() {
   const now = Date.now(), out: string[] = [];
-  const { data: rows } = await admin.from("cloud_mt5").select("id,user_id,login,server,status,status_msg,status_at,created_at,alert_state");
+  const { data: rows } = await admin.from("cloud_mt5").select("id,user_id,login,server,status,status_msg,status_at,created_at,alert_state,down_since");
   // accounts that left by themselves (22 Dec 2026, supabase/cloud_tidy.sql): told once
   const { data: left } = await admin.from("cloud_mt5_removed").select("id,user_id,login,reason").is("told_at", null).order("id").limit(20);
   const users = [...new Set([...(rows || []), ...(left || [])].map((r) => r.user_id))];
@@ -103,15 +105,18 @@ async function cloudWatch() {
     (js || []).forEach((j: { user_id: string; lang: string | null; tz: string | null }) => { lang[j.user_id] = j.lang || "en"; tz[j.user_id] = j.tz || "Europe/London"; });
   }
   for (const r of rows || []) {
+    // 28 Dec 2026, Nestor: "these alerts make the app look broken": a stop the server puts right by itself is not told, only one that is
+    // still there after 10 minutes. The same rule is in st_cloud_watch_due().
+    const healing = /^The EA stopped answering/.test(r.status_msg || "") && !(r.down_since && now - Date.parse(r.down_since) > LASTS);
     const es = lang[r.user_id] === "es", at = Date.parse(r.status_at || r.created_at) || 0;
     const hm = new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz[r.user_id] || "Europe/London" });
     let next: string | null | undefined, title = "", text = "";
-    if ((r.status === "running" || r.status === "starting") && now - at > 4 * 60000 && r.alert_state !== "down") {
+    if ((r.status === "running" || r.status === "starting") && now - at > LASTS && r.alert_state !== "down") {
       next = "down";
       title = es ? `MT5 ${r.login} en la nube no responde` : `Cloud MT5 ${r.login} isn't answering`;
       text = es ? `Última noticia a las ${hm}. Los gráficos en vivo, operar desde la app y los avisos de esta cuenta pueden no funcionar hasta que vuelva. Te avisamos cuando vuelva.`
                 : `Last heard from at ${hm}. Live charts, trading from the app and nudges for this account may be off until it's back. You'll get a message when it is.`;
-    } else if (r.status === "error" && r.alert_state !== "error") {
+    } else if (r.status === "error" && r.alert_state !== "error" && !healing) {
       next = "error";
       title = es ? `MT5 ${r.login} en la nube: un problema` : `Cloud MT5 ${r.login}: a problem`;
       text = (es ? cloudMsgEs(r.status_msg) : r.status_msg) || (es ? "Mira Ajustes > Cuentas." : "See Settings > Accounts.");

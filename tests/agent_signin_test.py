@@ -112,6 +112,37 @@ L = 9000011; terminal(L, {'20261101': [START, AUTH(L)], '20261102': [SCAN(L)], '
 rep, st, _ = run(L, 400)
 expect('adopted, signed in days ago, the EA quiet: restarted by the watchdog', rep and 'EA stopped' in rep[-1][1] and st == [L], (rep, st))
 
+# 8b. 27 Dec 2026: TTTMarkets sent its first prices an hour after the rest, and both MT5s there were restarted every 5 minutes.
+def quiet_run(login, up, age, late=False, **extra):
+    terminal(login, {'20261104': [START, AUTH(login)]}, ea_age=age); ns['late_open'] = lambda: late
+    return run(login, up, **extra)
+_late = ns['late_open']; ns['state'].clear(); L = 9000040
+rep, st, _ = quiet_run(L, 400, 390, late=True)
+expect('the first hour of the week, nothing from this broker: left running', is_running(rep) and not st, (rep, st))
+terminal(9000041, {'20261104': [START, AUTH(9000041)]}, ea_age=20)
+ns['state']['peer'] = {'server': 'Broker-Trade', 'adir': os.path.join(T, '9000041'), 'started': time.time() - 900}
+rep, st, _ = quiet_run(L, 400, 390, late=True)
+expect('...another account there has prices: this EA did stop, restarted', st == [L], (rep, st))
+ns['state'].clear()
+rep, st, s = quiet_run(L, 400, 390)
+expect('any other time: restarted after 5 minutes, back in 10 seconds', st == [L] and s['quiet_fails'] == 1 and s['next'] - time.time() <= 10, (rep, st, s))
+rep, st, s = quiet_run(L, 400, 390, quiet_fails=1)
+expect('...it changed nothing: 15 minutes to the next one, not 5', is_running(rep) and not st and s['quiet_fails'] == 1, (rep, st, s))
+rep, st, s = quiet_run(L, 1000, 990, quiet_fails=1)
+expect('...then the second', st == [L] and s['quiet_fails'] == 2, (rep, st, s))
+rep, st, s = quiet_run(L, 1000, 990, quiet_fails=2, quiet_since=time.time() - 1300)
+expect('...nobody has prices there: nothing said in the first hour', is_running(rep) and not st, (rep, st))
+rep, st, s = quiet_run(L, 1000, 990, quiet_fails=2, quiet_since=time.time() - 3700)
+expect('...told after an hour, not restarted', rep[-1][0] == 'error' and 'No sign of the EA' in rep[-1][1] and not st, (rep, st))
+rep, st, s = quiet_run(L, 40, 30, quiet_fails=3, quiet_since=time.time() - 7300, silent=True)
+expect('...a restart on its own is no "running again"', rep[-1][0] == 'error' and not st, (rep, st))
+rep, st, s = quiet_run(L, 400, 20, quiet_fails=3, quiet_since=time.time() - 7300, silent=True)
+expect('...the EA answers: running, and the count starts over', is_running(rep) and s['quiet_fails'] == 0 and not s['silent'], (rep, s))
+ns['state']['peer'] = {'server': 'Broker-Trade', 'adir': os.path.join(T, '9000041'), 'started': time.time() - 900}
+rep, st, s = quiet_run(L, 1000, 990, quiet_fails=2, quiet_since=time.time() - 1300)
+expect('the others there have prices and this one does not: told at once', rep[-1][0] == 'error' and 'No sign of the EA' in rep[-1][1], rep)
+ns['state'].clear(); ns['late_open'] = _late
+
 # 9. The real journal's wording, as one account's file reads on uk1 with the login swapped.
 L = 9000012; terminal(L, {'20261104': ["EM\t0\t07:42:59.620\tStartup\tsuccessfully initialized from start config \"C:\\ST\\%s\\st-start.ini\"" % L, START,
                                        "KJ\t0\t07:43:00.002\tTerminal\tWindows 11 build 22000 on Wine 11.20", "JJ\t0\t07:43:05.800\tNetwork\t'%s': authorized on Broker-Trade" % L]})
@@ -132,6 +163,9 @@ expect('Christmas Day, a Friday: shut, and on to Sunday evening', all(shut(*x) f
 expect("New Year's Eve evening: shut", shut(2026, 12, 31, 20, 0) and not shut(2026, 12, 31, 12, 0))
 expect("a Wednesday New Year's Day: shut by day, watched again that evening", shut(2025, 1, 1, 10, 0) and not shut(2025, 1, 1, 18, 0))
 expect('an ordinary evening: only around the rollover', shut(2026, 12, 22, 17, 5) and not shut(2026, 12, 22, 18, 0) and not shut(2026, 12, 23, 20, 0))
+
+def late(*a): _Clock.at = _dt(*a); return ns['late_open']()
+expect('late brokers: Sunday 17:20 to 18:20 only', late(2026, 12, 27, 17, 30) and late(2026, 12, 27, 18, 19) and not late(2026, 12, 27, 18, 20) and not late(2026, 12, 28, 17, 30))
 
 # 9c. MT5's own updater hung (24 Dec 2026, 1014648): not "running" on the old sign-in, and started again.
 OFF = "PG\t0\t12:46:28.344\tTerminal\tshutdown with 0"
