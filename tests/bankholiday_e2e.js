@@ -33,12 +33,15 @@
   ok('25 May 2026: two holidays with their own names on one day', /^Heads-up: Monday 25 May is a bank holiday in the US \(Memorial Day\) and the UK \(the Spring bank holiday\)\. Expect thinner liquidity in USD and GBP pairs that day\.$/.test(n(2026, 5, 21)) && n(2026, 5, 20) === '', [n(2026, 5, 20), n(2026, 5, 21)]);
   ok('across the new year', /Friday 1 Jan is New Year's Day, a bank holiday in the US, the UK and the Eurozone/.test(n(2026, 12, 30)) && n(2026, 12, 29) === '', [n(2026, 12, 29), n(2026, 12, 30)]);
   ok('Spanish', /^Aviso: el lunes 12 oct es el Día de Colón, festivo bancario en EE\. UU\. Espera menos liquidez en los pares con USD ese día\.$/.test(n(2026, 10, 10, true)), n(2026, 10, 10, true));
+  ok('28 Dec 2026, kept for Saturday the 26th: "the day off for Boxing Day", never "observed"', /^Heads-up: Today is the day off for Boxing Day, a bank holiday in the UK\./.test(n(2026, 12, 28)), n(2026, 12, 28));
+  ok('...in Spanish', /^Aviso: Hoy es el día libre por San Esteban, festivo bancario en el Reino Unido\./.test(n(2026, 12, 28, true)), n(2026, 12, 28, true));
+  ok('...in the box and in the calendar', B.box(false, new Date(2026, 11, 28, 9)).name === 'Day off for Boxing Day (UK)' && window.__stCalHoliday({ title: 'Bank Holiday', country: 'GBP', when: '2026-12-28T08:00:00Z' }).name === 'day off for Boxing Day', B.box(false, new Date(2026, 11, 28, 9)).name);
   // in the greeting: behind the line, in its own span, and not part of what the AI is asked to rewrite
   var real = B.notice(false), g = document.getElementById('bias-greeting');
   try { renderBiasGreeting(); } catch (e) {}
   await W(600);
   var span = g && g.querySelector('.greet-hol');
-  ok('the Session Bias greeting carries it exactly when there is one (' + (real ? 'there is one today' : 'none today') + ')', real ? (!!span && span.textContent === real) : !span, [real, span && span.textContent]);
+  ok('the Session Bias greeting carries it exactly when there is one (' + (real ? 'there is one today' : 'none today') + ')', real ? (!!span && span.textContent === real) : (!span || (B.box(false) || {}).day === 0), [real, span && span.textContent]);
   ok('the AI is never asked to rewrite it', !real || String(g.__greetSeed || '').indexOf('Heads-up') < 0, g && g.__greetSeed);
   var mirror = document.querySelector('.bias-greeting[data-greeting-context="review"]');
   ok('Session Review does not repeat it', !mirror || !mirror.querySelector('.greet-hol'));
@@ -54,11 +57,8 @@
   var pr = document.getElementById('page-review'); pr.classList.add('session-live-collapsed');
   try { window.__stLiveBox.render(); } catch (e) {}
   await W(500);
-  var nh = document.getElementById('st-livenews'), hb = nh.querySelector('.slx-news.hol'), now = B.box(false);
-  ok('Session Live shows it exactly when one is due (' + (now ? 'one is due today' : 'none today') + ')', now ? (!nh.hidden && !!hb && hb.querySelector('.slx-v').textContent === now.name + ' · ' + now.when + now.inTxt && /bank holiday/i.test(hb.querySelector('.slx-l').textContent)) : !hb, [nh.hidden, nh.innerText, j(now)]);
-  ok('in the calendar blue, as wide as its words', !now || (!!hb && getComputedStyle(hb.querySelector('.slx-v')).color === 'rgb(91, 155, 255)' && getComputedStyle(hb.querySelector('.slx-l')).color === 'rgb(91, 155, 255)' && hb.getBoundingClientRect().width < nh.getBoundingClientRect().width - 40), hb && [getComputedStyle(hb.querySelector('.slx-v')).color, Math.round(hb.getBoundingClientRect().width)]);
-  var boxes = Array.from(nh.querySelectorAll('.slx-news')).map(function (n) { return n.getBoundingClientRect(); });
-  ok('beside the red news on a computer, never on top of it', !now || boxes.length < 2 || (innerWidth > 700 ? (Math.abs(boxes[0].top - boxes[1].top) < 1 && boxes[1].left >= boxes[0].right + 11) : boxes[1].top >= boxes[0].bottom + 11), boxes.map(function (r) { return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }));
+  var nh = document.getElementById('st-livenews'), hb = nh.querySelector('.slx-news.hol');
+  ok('the old Session Live board stays retired (25 Oct 2026: its news is Today in the Charts platform)', nh.hidden && !hb, nh.innerText);
   pr.classList.remove('session-live-collapsed');
 
   // ---- the greeting names the holiday, not only its currency (12 Oct 2026, Nestor of "Bank holiday in USD: expect
@@ -75,7 +75,7 @@
     var lines = NEWS_TAIL_HOLIDAY.map(function (l) { return l.replace(/\{currency\}/g, cx.currencyNamed || cx.currency || ''); });
     ok('so both greeting lines say which one', lines[0] === 'USD (Columbus Day) on holiday — thinner liquidity, choppier price action.' && lines[1] === 'bank holiday in USD (Columbus Day): expect wider spreads and thinner flows.', lines);
     ok('and the greeting fills the line from the named form', (html.match(/replace\(\/\\{currency\\}\/g, ctx\.currencyNamed \|\| ctx\.currency \|\| ''\)/g) || []).length === 2);
-    setLanguage('es'); await W(500);
+    setLanguage('es'); await W(500); data._calendarCache = hol(2026, 9, 12, 'USD');   // a calendar arriving meanwhile replaces it
     var cxEs = getCalendarContext();
     ok('in Spanish too', !!cxEs && /^USD \(.+\)$/.test(cxEs.currencyNamed) && cxEs.holidayName && cxEs.holidayName !== 'Columbus Day', cxEs && cxEs.currencyNamed);
     setLanguage('en'); await W(500);

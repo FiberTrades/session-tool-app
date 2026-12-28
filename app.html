@@ -14397,6 +14397,9 @@ try {
     labor: ['Labor Day', 'el Labor Day'], columbus: ['Columbus Day', 'el Día de Colón'], veterans: ['Veterans Day', 'el Día de los Veteranos'],
     thanksgiving: ['Thanksgiving', 'Acción de Gracias'], christmas: ['Christmas Day', 'Navidad'], boxing: ['Boxing Day', 'San Esteban (Boxing Day)']
   };
+  /* A holiday kept on another day, because its own fell on a weekend: "day off for Boxing Day" (28 Dec 2026, Nestor of "Boxing Day
+     (observed)": "today is not boxing day right?" ... "why does it say observed?"). */
+  const _bhOff = (nm, es) => (es ? 'día libre por ' : 'day off for ') + String(nm || '').replace(/ \(.*\)$/, '');
   const _BH_PLACE = { US: ['the US', 'EE. UU.', 'USD', 'US', 'EE. UU.'], UK: ['the UK', 'el Reino Unido', 'GBP', 'UK', 'Reino Unido'], EU: ['the Eurozone', 'la Eurozona', 'EUR', 'Eurozone', 'Eurozona'] };
   function _bhEaster(y) {   // Easter Sunday, Gregorian calendar
     const a = y % 19, b = Math.floor(y / 100), cc = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
@@ -14476,7 +14479,7 @@ try {
     try {
       const h = bankHolidaysAhead(9, from).find(g => g.day <= _bhLead(g.ms)); if (!h) return null;
       const L = (en, sp) => es ? sp : en;
-      const short = it => { const nm = _BH_NAME[it.id][es ? 1 : 0].replace(/^(the|el) /i, ''); return nm.charAt(0).toUpperCase() + nm.slice(1) + ' (' + ['US', 'UK', 'EU'].filter(x => it.where.indexOf(x) >= 0).map(x => _BH_PLACE[x][es ? 4 : 3]).join('/') + ')'; };
+      const short = it => { const nm = it.moved ? _bhOff(_BH_NAME[it.id][es ? 1 : 0], es) : _BH_NAME[it.id][es ? 1 : 0].replace(/^(the|el) /i, ''); return nm.charAt(0).toUpperCase() + nm.slice(1) + ' (' + ['US', 'UK', 'EU'].filter(x => it.where.indexOf(x) >= 0).map(x => _BH_PLACE[x][es ? 4 : 3]).join('/') + ')'; };
       return { name: h.items.map(short).join(', '),
         when: h.day === 0 ? L('today', 'hoy') : new Date(h.ms).toLocaleDateString(es ? 'es-ES' : 'en-GB', { weekday: 'short' }).replace('.', ''),
         inTxt: h.day === 0 ? '' : h.day === 1 ? L('tomorrow', 'mañana') : L('in ' + h.day + ' d', 'en ' + h.day + ' d'),
@@ -14497,7 +14500,7 @@ try {
       const dstr = ms => new Date(ms).toLocaleDateString(es ? 'es-ES' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'short' }).replace(/,/g, '').replace(/\.$/, '');
       const join = arr => arr.length < 2 ? (arr[0] || '') : arr.slice(0, -1).join(', ') + L(' and ', ' y ') + arr[arr.length - 1];
       const order = w => ['US', 'UK', 'EU'].filter(x => w.indexOf(x) >= 0);
-      const name = it => _BH_NAME[it.id][es ? 1 : 0] + (it.moved ? L(' (observed)', ' (día trasladado)') : '');
+      const name = it => it.moved ? L('the ', 'el ') + _bhOff(_BH_NAME[it.id][es ? 1 : 0], es) : _BH_NAME[it.id][es ? 1 : 0];
       const places = w => join(order(w).map(x => _BH_PLACE[x][es ? 1 : 0]));
       const allWhere = g => order(g.items.reduce((acc, it) => acc.concat(it.where), []));
       const when = h.day === 0 ? L('Today', 'Hoy') : h.day === 1 ? L('Tomorrow, ' + dstr(h.ms) + ',', 'Mañana, ' + dstr(h.ms) + ',') : L(dstr(h.ms), 'El ' + dstr(h.ms));
@@ -14514,7 +14517,7 @@ try {
   try {
     window.__stBankHolidays = { shut: marketsShut, ahead: bankHolidaysAhead, notice: bankHolidayNotice, box: bankHolidayBox,
       // for the assistant: the next two weeks, compact
-      pack: function () { try { const l = bankHolidaysAhead(14); return l.length ? l.map(g => ({ date: g.date, daysFromToday: g.day, forexClosedAllDay: _bhShutDate(g.date), holidays: g.items.map(it => ({ name: _BH_NAME[it.id][0] + (it.moved ? ' (observed)' : ''), bankHolidayIn: it.where.map(x => x === 'EU' ? 'Eurozone' : x) })) })) : null; } catch (e) { return null; } } };
+      pack: function () { try { const l = bankHolidaysAhead(14); return l.length ? l.map(g => ({ date: g.date, daysFromToday: g.day, forexClosedAllDay: _bhShutDate(g.date), holidays: g.items.map(it => ({ name: it.moved ? _bhOff(_BH_NAME[it.id][0]) : _BH_NAME[it.id][0], bankHolidayIn: it.where.map(x => x === 'EU' ? 'Eurozone' : x) })) })) : null; } catch (e) { return null; } } };
   } catch (e) {}
   // The notice in words (es = Spanish). mode 'nudge' only speaks for a change within 3 days or an unusual-gap day.
   function clockNotice(es, mode) {
@@ -48432,13 +48435,12 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
       let kind = cur;
       if (cur === 'EUR') kind = /^German/i.test(e.title) ? 'DE' : /^French/i.test(e.title) ? 'FR' : /^Italian/i.test(e.title) ? 'IT' : /^Spanish/i.test(e.title) ? 'SP' : 'EZ';
       const place = (_CAL_PLACE[kind] || ['', ''])[i], strip = function (s) { return String(s || '').replace(/^(the|el|la) /i, ''); };
-      const obs = es ? ' (trasladado)' : ' (observed)';
       // US, UK and the euro payment system: the app's own rules, substitute days included
       if (kind === 'USD' || kind === 'GBP' || kind === 'EZ') {
         const where = kind === 'USD' ? 'US' : kind === 'GBP' ? 'UK' : 'EU';
         const hit = _bhYear(ld.y).filter(function (h) { const d = new Date(h.ms); return h.where === where && d.getMonth() + 1 === ld.m && d.getDate() === ld.d; })[0];
         if (!hit) return null;
-        return { id: hit.id, kind: kind, place: place, name: strip((_BH_NAME[hit.id] || ['', ''])[i]) + (hit.moved ? obs : '') };
+        return { id: hit.id, kind: kind, place: place, name: hit.moved ? _bhOff((_BH_NAME[hit.id] || ['', ''])[i], es) : strip((_BH_NAME[hit.id] || ['', ''])[i]) };
       }
       if (kind === 'CNY') {
         const L = _CAL_LUNAR[ld.y], days = function (md) { const p = md.split('-'); return Math.round((Date.UTC(ld.y, ld.m - 1, ld.d) - Date.UTC(ld.y, +p[0] - 1, +p[1])) / 864e5); };
@@ -48468,18 +48470,19 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
         if (at(ld.m, ld.d - 1) && at(ld.m, ld.d + 1)) return { id: 'jp', kind: kind, place: place, name: es ? 'festivo puente entre dos festivos' : 'Bridge holiday between two holidays' };
       }
       if (!h) return null;
-      return { id: kind.toLowerCase(), kind: kind, place: place, name: strip(es ? h.es : h.en) + (moved ? obs : '') };
+      return { id: kind.toLowerCase(), kind: kind, place: place, name: moved ? _bhOff(es ? h.es : h.en, es) : strip(es ? h.es : h.en) };
     } catch (err) { return null; }
   }
   window.__stCalHoliday = calHolidayInfo;
   // The row's title: "Bank Holiday · Columbus Day" when the day is known.
   function calEventTitle(e) {
     const base = getEventTitle(e.title), h = calHolidayInfo(e);
-    return h ? base + ' · ' + h.name : base;
+    return h ? base + ' · ' + h.name.charAt(0).toUpperCase() + h.name.slice(1) : base;
   }
   // What is it, for a named holiday. On two US holidays the stock market trades while banks and bonds are shut.
   function _calHolidayDesc(e) {
     const h = calHolidayInfo(e); if (!h) return null;
+    h.name = h.name.charAt(0).toUpperCase() + h.name.slice(1);
     const es = (window.__lang === 'es'), cur = String(e.country || '').toUpperCase();
     let note = '';
     if (h.kind === 'USD') note = (h.id === 'columbus' || h.id === 'veterans')
