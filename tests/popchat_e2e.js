@@ -217,9 +217,11 @@
     document.querySelector('.tab[data-page="community"]').click(); await W(3500);
     var pc = document.getElementById('page-community');
     check('the Community tab opened in the app window: the chat goes there, whole', !!document.getElementById('dcx-root') && pc.contains(document.getElementById('dcx-root')) && !document.getElementById('dcx-root').classList.contains('dcx-embed'), !!document.getElementById('dcx-root'));
+    var cn = slot1.querySelector('.pl-chnote'); check('...and Live Charts\' window says where it is', !!cn && /^The chat is open in the Community tab/.test(cn.textContent), cn && cn.textContent);
     await picOpens(document.getElementById('dcx-root'), 'the Community tab');
     document.querySelector('.tab[data-page="review"]').click(); await W(3500);
     var r2 = sd.getElementById('dcx-root');
+    check('...another tab: those words gone', !slot1.querySelector('.pl-chnote'));
     check('...another tab: back in Live Charts\' window, styled, at its newest message', !!r2 && slot1.contains(r2) && look(r2).emoji === L0.emoji && atEnd(r2), !!r2);
     // the pop-out's light theme
     satW.document.querySelector('.plat-top [data-pltheme]').click(); await W(1200);

@@ -83,7 +83,7 @@
     for (k = 0; k < 60 && !(window.__stSessChat.state().shown && root() && raw().contains(root())); k++) await W(250);
     check('...and once the connection is back it loads by itself, the words gone', window.__stSessChat.state().shown && raw().contains(root()) && nt() === '', [window.__stSessChat.state(), nt()]);
     var slot0 = window.__stPlatChat.slot; window.__stPlatChat.slot = function () { return null; }; window.__stSessChat.sync();
-    check('the chat open in the Community tab: said here', /^comm\|The chat is open in the Community tab/.test(nt()), nt());
+    check('no place for the chat, Community not open: the panel never says it is there', /^load\|/.test(nt()), nt());
     window.__stPlatChat.slot = slot0; window.__stSessChat.sync(); await W(1500); window.__stSessChat.sync();
     check('...and back when it is left', window.__stSessChat.state().shown && raw().contains(root()) && nt() === '', [window.__stSessChat.state(), nt()]);
 
