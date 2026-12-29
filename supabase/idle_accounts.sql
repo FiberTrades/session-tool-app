@@ -31,17 +31,27 @@ begin
   return d;
 end $$;
 
+-- a time zone Postgres knows, else the other. Not pg_timezone_names: that view reads every zone file, and took this to 50 seconds
+create or replace function public.st_tz_or(p_tz text, p_else text) returns text language plpgsql stable set search_path to 'public' as $$
+begin
+  if coalesce(p_tz, '') = '' then return p_else; end if;
+  perform now() at time zone p_tz; return p_tz;
+exception when others then return p_else;
+end $$;
+
 create or replace function public.st_idle_state(p_now timestamptz default now())
 returns table (user_id uuid, login text, name text, firm text, es boolean, tz text, never boolean, last_at timestamptz, days int, trade_by date, left_days int, idle_days int, step int)
 language sql stable security definer set search_path to 'public' as $$
-  with acc as (
-    select j.user_id, a.value a, m.key login, j.data->'settings'->>'lang' = 'es' es,
-           coalesce((select t.name from pg_timezone_names t where t.name = j.data->'settings'->>'tz'), 'Europe/London') tz
-      from public.journals j,
-           lateral jsonb_array_elements(case when jsonb_typeof(j.data->'accounts') = 'array' then j.data->'accounts' else '[]'::jsonb end) a,
-           lateral jsonb_each_text(case when jsonb_typeof(j.data->'mt5LoginMap') = 'object' then j.data->'mt5LoginMap' else '{}'::jsonb end) m
+  with js as materialized (
+    select j.user_id, jsonb_path_query_first(j.data, '$.accounts') accs, jsonb_path_query_first(j.data, '$.mt5LoginMap') map, jsonb_path_query_first(j.data, '$.settings') st
+      from public.journals j where exists (select 1 from public.ea_settings s where s.user_id = j.user_id and s.updated_at > p_now - interval '3 days')
+  ), jt as materialized (
+    select js.user_id, js.accs, js.map, js.st->>'lang' = 'es' es, public.st_tz_or(js.st->>'tz', 'Europe/London') tz from js where coalesce(js.st->'nudges'->>'on', '') <> 'false'
+  ), acc as materialized (
+    select jt.user_id, a.value->>'name' name, a.value->>'kind' kind, a.value->>'program' program, m.key login, jt.es, jt.tz
+      from jt, lateral jsonb_array_elements(case when jsonb_typeof(jt.accs) = 'array' then jt.accs else '[]'::jsonb end) a,
+           lateral jsonb_each_text(case when jsonb_typeof(jt.map) = 'object' then jt.map else '{}'::jsonb end) m
      where m.value = a.value->>'id' and coalesce(a.value->>'status', 'active') = 'active' and coalesce(a.value->>'separate', '') <> 'true'
-       and coalesce(j.data->'settings'->'nudges'->>'on', '') <> 'false'
   ), seen as (
     select acc.*, e.company, e.server,
            case when e.company || ' ' || e.server ~* 'ftmo' then 'FTMO'
@@ -50,22 +60,22 @@ language sql stable security definer set search_path to 'public' as $$
         select coalesce(s.settings->>'company', '') company, coalesce(s.settings->>'server', '') server from public.ea_settings s
          where s.user_id = acc.user_id and s.login::text = acc.login and s.updated_at > p_now - interval '3 days' order by s.updated_at desc limit 1) e on true
      where not exists (select 1 from public.cloud_mt5 c where c.user_id = acc.user_id and c.login::text = acc.login and c.refused_since is not null)
-  ), lim as (
+  ), lim as materialized (
     select seen.*, f.is_prop,
-           (f.idle->>case when a->>'program' = 'instant' or coalesce(a->>'name', '') ~* '[-–—]\s*funded\s*$' then 'funded' else 'eval' end)::int days,
+           (f.idle->>case when seen.program = 'instant' or coalesce(seen.name, '') ~* '[-–—]\s*funded\s*$' then 'funded' else 'eval' end)::int days,
            (select max(t.open_time) from public.trades_inbox t where t.token = seen.user_id and t.login::text = seen.login) t1,
            (select max(n.opened_at) from public.nudge_trades n where n.user_id = seen.user_id and n.login = seen.login) t2,
            (select min(c.created_at) from public.cloud_mt5 c where c.user_id = seen.user_id and c.login::text = seen.login) t0
       from seen left join public.firm_lookups f on f.firm = seen.firm
-     where seen.firm <> '' and (a->>'kind' = 'challenge' or (a->>'kind' is null and f.is_prop))
+     where seen.firm <> '' and (seen.kind = 'challenge' or (seen.kind is null and f.is_prop))
   ), at as (
     select lim.*, (t1 is null and t2 is null) never, coalesce(greatest(t1, t2), t0) last_at from lim where is_prop is distinct from false
-  ), due as (
+  ), due as materialized (
     select at.*, (p_now at time zone tz)::date today, public.st_trade_day_before((last_at at time zone tz)::date + days) by_day,
            (p_now at time zone tz)::date - (last_at at time zone tz)::date idle_n
       from at where last_at is not null
   )
-  select user_id, login, coalesce(nullif(a->>'name', ''), login), firm, coalesce(es, false), tz, never, last_at, days, by_day, by_day - today, idle_n,
+  select user_id, login, coalesce(nullif(name, ''), login), firm, coalesce(es, false), tz, never, last_at, days, by_day, by_day - today, idle_n,
          case when days is null then case when idle_n >= 21 then 21 end
               when by_day < today then null when by_day - today <= 2 then 2 when by_day - today <= 7 then 7 end
     from due;

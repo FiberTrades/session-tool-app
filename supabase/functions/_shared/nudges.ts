@@ -552,7 +552,7 @@ export function idleText(r: Idle): string {
 // one notification a member, a line an account; each account's step is marked first, so it is never told twice
 export async function idleTick(admin: Any, now?: string): Promise<Any> {
   const { data, error } = await admin.rpc("st_idle_due", now ? { p_now: now } : {});
-  if (error) throw error;
+  if (error) throw new Error("st_idle_due: " + error.message);
   const by: Record<string, Idle[]> = {}, out: string[] = [];
   for (const r of (data || []) as Idle[]) (by[r.user_id] = by[r.user_id] || []).push(r);
   for (const u of Object.keys(by)) {
