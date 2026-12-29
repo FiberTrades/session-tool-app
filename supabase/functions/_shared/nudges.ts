@@ -264,6 +264,11 @@ const T: Record<string, [string, string]> = {
   w_pv: ["previous {P}", "anterior {P}"],
   title_res: ["Red news result", "Resultado de noticia roja"],
   title: ["Nudge", "Aviso"],
+  title_idle: ["Keep it active", "Mantenla activa"],
+  idle: ["{A}: no trades since {L}. {F} can close an account after {N} days without one, so trade by {D} or ask them about a break.", "{A}: sin operaciones desde el {L}. {F} puede cerrar una cuenta tras {N} días sin operar: opera antes de que acabe el {D} o pregúntales por una pausa."],
+  idle_never: ["{A}: no trades yet. {F} can close an account after {N} days without one, so trade by {D} or ask them about a break.", "{A}: aún sin operaciones. {F} puede cerrar una cuenta tras {N} días sin operar: opera antes de que acabe el {D} o pregúntales por una pausa."],
+  idle_last: ["{A}: {D} is the last trading day before {F} can close it for inactivity ({N} days without a trade).", "{A}: el {D} es el último día de mercado antes de que {F} pueda cerrarla por inactividad ({N} días sin operar)."],
+  idle_check: ["{A}: no trades for {I} days. Many prop firms close an account after about 30, so check {F}'s rule.", "{A}: {I} días sin operar. Muchas prop firms cierran una cuenta tras unos 30, así que revisa la regla de {F}."],
   title_tr: ["Trade alert", "Aviso de operación"],
   // price alerts (EA 8.99): {S} the symbol, {P} the alert's price, {N} " - its note" when it has one
   alert_up: ["{S} rose to {P}{N}.", "{S} subió a {P}{N}."],
@@ -280,7 +285,7 @@ const T: Record<string, [string, string]> = {
   title_alert: ["Price alert", "Alerta de precio"],
 };
 export const tr = (k: string, es: boolean) => (T[k] ? T[k][es ? 1 : 0] : k);
-const RANK: Record<string, number> = { daily_hit: 0, daily_left: 0, dd_left: 0, target_hit: 1, consistency: 2, ea_risk: 1, ea_trades: 1, ea_sl: 1, no_stop: 0, finished: 0, outside: 0, news_hold: 0, against_bias: 1, big_risk: 1, risk: 1, widen: 1, news_open: 1, news_soon: 1, no_bias: 2, reentry: 2, limit: 3, streak: 4, news_fix: 5, news_out: 6 };
+const RANK: Record<string, number> = { idle: 1, daily_hit: 0, daily_left: 0, dd_left: 0, target_hit: 1, consistency: 2, ea_risk: 1, ea_trades: 1, ea_sl: 1, no_stop: 0, finished: 0, outside: 0, news_hold: 0, against_bias: 1, big_risk: 1, risk: 1, widen: 1, news_open: 1, news_soon: 1, no_bias: 2, reentry: 2, limit: 3, streak: 4, news_fix: 5, news_out: 6 };
 
 // ---------- red news ----------
 export type News = { at: number; curs: string[]; titles: string[] };
@@ -465,7 +470,7 @@ async function keep(admin: Any, userId: string, pref: string, list: Kept[]) {
 // a nudge's or trade alert's key says which trade: rule:ticket[:more], rule:P<ticket>, and a copied trade's rule:login:ticket
 export function keptRef(rule: string, key: string): Any {
   const p = key.split(":"), t = (/^tr_copy/.test(rule) ? p[2] : p[1] || "").replace(/^P/, "");
-  return /^\d{4,}$/.test(t || "") && !/^(ea_|news_soon|news_out|news_fix)/.test(rule) ? { rule, ticket: t } : { rule };
+  return /^\d{4,}$/.test(t || "") && !/^(ea_|news_soon|news_out|news_fix|idle)/.test(rule) ? { rule, ticket: t } : { rule };
 }
 async function keepItems(admin: Any, userId: string, kind: string, title: string, items: Item[], seen: (x: Item) => boolean) {
   try {
@@ -534,6 +539,33 @@ export async function deliver(admin: Any, userId: string, kind: "nudge" | "trade
   await kept;
   await mark(unseen, res);
   return unseen.map((x) => x.key + "=" + res);
+}
+
+// ---------- a prop firm account about to be closed for inactivity (29 Dec 2026, supabase/idle_accounts.sql) ----------
+export type Idle = { user_id: string; login: string; name: string; firm: string; es: boolean; never: boolean; last_at: string; days: number | null; trade_by: string | null; idle_days: number; step: number; last_day: string };
+export function idleText(r: Idle): string {
+  const day = (iso: string, wd: boolean) => new Date(iso + "T12:00:00Z").toLocaleDateString(r.es ? "es" : "en-GB", wd ? { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" } : { day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
+  const k = r.days == null ? "idle_check" : r.step <= 2 ? "idle_last" : r.never ? "idle_never" : "idle";
+  return tr(k, r.es).replace("{A}", () => r.name).replace("{F}", () => r.firm).replace("{N}", String(r.days ?? "")).replace("{I}", String(r.idle_days))
+    .replace("{L}", r.last_day ? day(r.last_day, false) : "").replace("{D}", r.trade_by ? day(r.trade_by, true) : "");
+}
+// one notification a member, a line an account; each account's step is marked first, so it is never told twice
+export async function idleTick(admin: Any, now?: string): Promise<Any> {
+  const { data, error } = await admin.rpc("st_idle_due", now ? { p_now: now } : {});
+  if (error) throw error;
+  const by: Record<string, Idle[]> = {}, out: string[] = [];
+  for (const r of (data || []) as Idle[]) (by[r.user_id] = by[r.user_id] || []).push(r);
+  for (const u of Object.keys(by)) {
+    let list = by[u];
+    if (!DRY) {
+      const { data: mine, error: e2 } = await admin.from("idle_told").upsert(list.map((r) => ({ user_id: u, login: r.login, last_at: r.last_at, step: r.step })), { onConflict: "user_id,login,last_at,step", ignoreDuplicates: true }).select("login");
+      if (e2) { out.push("not marked: " + e2.message); continue; }
+      list = list.filter((r) => (mine || []).some((m: Any) => m.login === r.login));
+    }
+    list.sort((a, b) => String(a.trade_by || "9").localeCompare(String(b.trade_by || "9")));
+    out.push(...await deliver(admin, u, "nudge", list.map((r) => ({ rule: "idle", key: "idle:" + r.login + ":" + r.step, text: idleText(r) })), list.length > 0 && list[0].es, 0, "title_idle"));
+  }
+  return { idle: out };
 }
 
 // ---------- price alerts (EA 8.99, 17 Oct 2026) ----------

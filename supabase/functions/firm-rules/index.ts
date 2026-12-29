@@ -66,7 +66,24 @@ export function clean(p: Any): { program: string; plan: string; rules: Any; sour
   return { program, plan: String(p?.plan || "").replace(/[^\p{L}\p{N} .&+'-]/gu, "").trim().slice(0, 30), rules, source_url: url };
 }
 
-async function search(company: string, firm: string, known: Any[] = []): Promise<{ isProp: boolean | null; programs: Any[]; error?: string; raw?: string }> {
+// the firm's inactivity limit (29 Dec 2026, supabase/idle_accounts.sql), only from its own pages
+export function cleanIdle(o: Any, firm: string): Any {
+  const d = (v: unknown) => { const n = num(v, 5, 365); return n == null ? null : Math.round(n); };
+  const ev = d(o?.eval), fu = d(o?.funded);
+  if ((ev == null && fu == null) || !ownSite(String(o?.source_url || ""), firm)) return null;
+  return { eval: ev, funded: fu, url: String(o.source_url).slice(0, 300) };
+}
+// kept when nothing is; one already kept is only ever shortened: told too early costs nothing, too late costs the account
+async function keepIdle(firm: string, neu: Any) {
+  if (!neu) return;
+  const { data: L } = await admin.from("firm_lookups").select("idle").eq("firm", firm).maybeSingle();
+  const old = L?.idle || {}, low = (a: unknown, b: unknown) => a == null ? b : b == null ? a : Math.min(Number(a), Number(b));
+  const idle = { eval: low(old.eval, neu.eval), funded: low(old.funded, neu.funded) };
+  if (idle.eval === (old.eval ?? null) && idle.funded === (old.funded ?? null)) return;
+  await admin.from("firm_lookups").update({ idle, idle_url: neu.url }).eq("firm", firm);
+}
+
+async function search(company: string, firm: string, known: Any[] = []): Promise<{ isProp: boolean | null; programs: Any[]; idle?: Any; error?: string; raw?: string }> {
   if (!ANTHROPIC_API_KEY) return { isProp: null, programs: [], error: "ANTHROPIC_API_KEY not set" };
   const urls = [...new Set(known.map((x: Any) => x.source_url).filter(Boolean))].slice(0, 8), plans = known.map((x: Any) => x.program + (x.plan ? " " + x.plan : ""));
   const prompt =
@@ -79,7 +96,8 @@ async function search(company: string, firm: string, known: Any[] = []): Promise
     `- target: profit target in % per stage. Stages: 1step Challenge; 2step Challenge, Verification; 3step Phase 1, Phase 2, Phase 3; instant none.\n` +
     `- cons: consistency / best-day limit in % or null. split: the default share to the trader in % or null.\n` +
     `- plan: the firm's name for the plan, when one program has several (Core, Value, Standard, Lite), else "".\n- source_url: the page the numbers came from.\n\n` +
-    `Return ONLY JSON, no prose: {"is_prop":true|false,"programs":[{"program":"1step|2step|3step|instant","plan":"","target":{"Challenge":10},"daily":5,"dd":10,"ddType":"static","cons":null,"split":80,"source_url":"https://..."}]}. ` +
+    `- inactivity: calendar days without a trade after which the firm closes an account, only from the firm's own pages: eval for challenge accounts, funded for funded ones, each null if not stated, source_url the page.\n\n` +
+    `Return ONLY JSON, no prose: {"is_prop":true|false,"inactivity":{"eval":30,"funded":30,"source_url":"https://..."},"programs":[{"program":"1step|2step|3step|instant","plan":"","target":{"Challenge":10},"daily":5,"dd":10,"ddType":"static","cons":null,"split":80,"source_url":"https://..."}]}. ` +
     `For a broker: {"is_prop":false,"programs":[]}.`;
   // a search can pause its turn: it is handed back what it has so far and carries on, three times at most
   const messages: Any[] = [{ role: "user", content: prompt }];
@@ -114,7 +132,7 @@ async function search(company: string, firm: string, known: Any[] = []): Promise
   if (a < 0 || z <= a) return { isProp: null, programs: [], error: "no JSON", raw: txt.slice(0, 300) };
   try {
     const o = JSON.parse(txt.slice(a, z + 1));
-    return { isProp: typeof o.is_prop === "boolean" ? o.is_prop : null, programs: (Array.isArray(o.programs) ? o.programs : []).slice(0, 12).map(clean).filter(Boolean) };
+    return { isProp: typeof o.is_prop === "boolean" ? o.is_prop : null, programs: (Array.isArray(o.programs) ? o.programs : []).slice(0, 12).map(clean).filter(Boolean), idle: cleanIdle(o.inactivity, firm) };
   } catch (_) { return { isProp: null, programs: [], error: "bad JSON", raw: txt.slice(0, 300) }; }
 }
 
@@ -130,6 +148,7 @@ export function differs(oldR: Any, neu: Any): boolean {
 async function learnOne(firm: string, company: string): Promise<Any> {
   const r = await search(company, firm);
   if (r.error || r.isProp == null) { await admin.from("firm_lookups").update({ status: "error", looked_at: new Date().toISOString(), note: (r.error || "no answer").slice(0, 200) }).eq("firm", firm); return { firm, error: r.error || "no answer" }; }
+  if (r.isProp) await keepIdle(firm, r.idle);
   if (r.isProp && r.programs.length) {
     const rows = r.programs.map((p: Any) => ({ firm, program: p.program, plan: p.plan, rules: p.rules, trust: "found", source_url: p.source_url }));
     await admin.from("firm_rules").upsert(rows, { onConflict: "firm,program,plan", ignoreDuplicates: true });
@@ -155,6 +174,7 @@ async function checkFirm(firm: string, company: string): Promise<Any> {
   const { data: look } = await admin.from("firm_lookups").select("rechecks,new_plans").eq("firm", firm).maybeSingle();
   const r = await search(company, firm, have || []), now = new Date().toISOString();
   if (r.error || r.isProp == null) { await admin.from("firm_lookups").update({ looked_at: now, due: false, rechecks: 0, note: "check failed: " + (r.error || "no answer").slice(0, 170) }).eq("firm", firm); return { firm, error: r.error }; }
+  if (r.isProp) await keepIdle(firm, r.idle);
   let changes = 0, again = false; const seenPlans: Any = {}, wasPlans: Any = look?.new_plans || {};
   for (const p of r.programs as Any[]) {
     const old = (have || []).find((x: Any) => x.program === p.program && x.plan === p.plan), own = ownSite(p.source_url, firm);

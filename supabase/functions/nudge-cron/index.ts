@@ -15,6 +15,8 @@
 //  (cloudWatch below; st_minute_tick calls it only when st_cloud_watch_due() says there is something to tell).
 //  Since 24 Oct 2026 also the admin's: the servers 80% full, then full (fleetWatch).
 //
+//  { mode:"idle" } (29 Dec 2026): a prop firm account about to be closed for inactivity (st_idle_tick, hourly, only when one is due).
+//
 //  Guarded by the x-cron-key header (NUDGE_CRON_KEY, also in the vault for the pg_cron job).
 //  Deploy with "Verify JWT" OFF.
 //
@@ -23,7 +25,7 @@
 // ============================================================
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { afterAlert, afterBE, afterClose, afterCloseTrade, afterEaChange, afterLock, afterOpen, afterPartial, afterRisk, afterWiden, checkNoStop, deliver, newsTick, resultsTick, sendPush, setDry } from "../_shared/nudges.ts";
+import { afterAlert, afterBE, afterClose, afterCloseTrade, afterEaChange, afterLock, afterOpen, afterPartial, afterRisk, afterWiden, checkNoStop, deliver, idleTick, newsTick, resultsTick, sendPush, setDry } from "../_shared/nudges.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
@@ -45,7 +47,8 @@ Deno.serve(async (req) => {
     try {
       const u = String(body.user || ""), t = Number(body.ticket);
       const fn = ({ open: afterOpen, risk: afterRisk, widen: afterWiden, no_stop: checkNoStop, close: afterClose, trade: afterCloseTrade, be: afterBE } as Record<string, typeof afterOpen>)[String(body.what)];
-      const out = body.what === "news" ? await newsTick(admin)
+      const out = body.what === "idle" ? await idleTick(admin, body.now ? new Date(body.now).toISOString() : undefined)
+        : body.what === "news" ? await newsTick(admin)
         : body.what === "results" ? await resultsTick(admin, u || undefined)
         : body.what === "lock" ? await afterLock(admin, u, t, !!body.first)
         : body.what === "partial" ? await afterPartial(admin, u, t, Number(body.deal) || 1, Number(body.pct) || 0, Number(body.r) || 0, Number(body.pnl) || 0)
@@ -59,6 +62,7 @@ Deno.serve(async (req) => {
   }
   try {
     if (body && body.mode === "results") return json(await resultsTick(admin), 200);
+    if (body && body.mode === "idle") return json(await idleTick(admin), 200);
     if (body && body.mode === "cloud") return json(await cloudWatch(), 200);
     // Both wait for an open window to claim what it showed, so they run side by side.
     const [news, results] = await Promise.all([newsTick(admin), resultsTick(admin)]);
