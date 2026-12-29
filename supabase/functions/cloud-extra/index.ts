@@ -1,6 +1,6 @@
 // ST BILLING - extra cloud places (24 Oct 2026)
 //
-// A paid member runs up to 5 MT5 accounts in the cloud; each place beyond that is an "Extra cloud account" item on their own
+// A paid member runs up to 3 MT5 accounts (5 until 29 Dec 2026) in the cloud; each place beyond that is an "Extra cloud account" item on their own
 // Stripe subscription: £3 a month, or £30 a year on a yearly plan (Stripe keeps one interval per subscription, so the extra
 // follows the plan's). Nestor, 24 Oct 2026: "if users (not free trial users) want to have more than 5 accounts synced, we can
 // offer it by making them pay extra on top of their subscription".
@@ -31,7 +31,7 @@ const admin = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUP
 const EXTRA_M = Deno.env.get("STRIPE_PRICE_CLOUD_EXTRA_M") ?? "";
 const EXTRA_Y = Deno.env.get("STRIPE_PRICE_CLOUD_EXTRA_Y") ?? "";
 const EXTRA = new Set([EXTRA_M, EXTRA_Y].filter(Boolean));
-const INCLUDED = 5;     // as st_cloud_mt5_room
+const INCLUDED = 3;     // as st_cloud_mt5_room
 const MAX_EXTRA = 20;
 
 const cors = {
