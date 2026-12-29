@@ -262,6 +262,8 @@
 
     // ---- the Trade Manager ----
     var mm = $('#stpr-mm');
+    { const u = $('.pl-u'), hot = [...document.styleSheets].some(function(x){ try { return [...x.cssRules].some(function(r){ return r.media && /hover: ?hover/.test(r.media.mediaText) && /\.pl-u:hover/.test(r.cssText); }); } catch (e) { return false; } }), b = u.closest('.pl-box');
+      check('Take profit\'s Pips / R key: lights up under the pointer, says what it does, fits its box', hot && /Click to switch: .*R/.test(u.title) && u.getBoundingClientRect().right <= b.getBoundingClientRect().right && b.scrollWidth <= b.clientWidth + 1, [hot, u.title, b.scrollWidth, b.clientWidth]); }
     check('the Trade Manager: SELL / BUY prices, Market / Limit / Stop, amount / % balance / Lots', mm.classList.contains('pl-mm') && /\d\.\d{5}/.test($('.pl-qs').textContent) && /\d\.\d{5}/.test($('.pl-qb').textContent) && document.querySelectorAll('.pl-seg').length === 2 && /Market/.test(mm.textContent) && /% balance/.test(mm.textContent),
       [$('.pl-qs').textContent, $('.pl-qb').textContent]);
     var labs = Array.prototype.map.call(mm.querySelectorAll('.pl-r > span:first-child'), function (x) { return x.textContent; });
