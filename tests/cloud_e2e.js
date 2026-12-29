@@ -174,6 +174,8 @@
     rows.pop(); await W(3100); window.__stMt5c.clLoad(); await W(400);
     var rmx = function () { return document.querySelector('[data-sacc-extra="remove"]'); };
     document.getElementById('sacc-add-wrap').hidden = true; ok('one account removed: the extra place can go, with the Add form closed', !!rmx() && rmx().offsetHeight > 0 && !rmx().disabled && /3 of 4 in use/.test(pl()), pl());
+    window.__stMt5c._extra(3); window.__stAccFill(true); await W(200); ok('3 extra places: how many, the price of each, how many are free, one removed at a time', /3 extra cloud places · £3 a month each/.test(xr.textContent) && /3 not in use/.test(xr.textContent) && /Remove one place/.test(rmx().textContent), xr.textContent);
+    window.__stMt5c._extra(1); window.__stAccFill(true); await W(200);
     rmx().click(); await W(150);
     ok('...pressed once: "Press again to remove it", nothing sent', /Press again/.test(rmx().textContent) && invokes.length === 1);
     invokeRes.push({ ok: false, error: 'offline' }); rmx().click(); await W(300); ok('billing not reached: said beside the button, the place stays', /Billing can/.test(xr.textContent) && !rmx().disabled, xr.textContent);
