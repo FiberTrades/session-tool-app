@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Minimalist Manager"
 #property link      "https://www.mql5.com"
-#property version   "9.25"
+#property version   "9.26"
 #property description "Minimalist manual trade manager: risk-based lot sizing,"
 #property description "hover-to-set stop with min/max clamp, single take-profit,"
 #property description "and a draggable break-even line. Discretionary tool -"
@@ -4071,6 +4071,71 @@ void LiveFlush(int maxN)
 // the instant of entry, so a position that was already open when the feed reset never reappears.
 // Re-sending "open" is idempotent (server keys on ticket), so this simply repaints the active
 // card. Throttled from OnTimer; only currently-open positions are sent, never closed ones.
+// v9.26 (29 Dec 2026, Nestor: "can we create nudges for manually closed trades and anything done manually too"): the account's pending
+// orders, looked at once a second. One placed, moved (3 s after it was let go), cancelled or expired - by hand in MT5, on its phone app, from
+// Session Terminal or by the EA - is an "order" event. What is already there when the EA starts is only noted, a filled order is told by its
+// trade ("open"), and a Follow's orders are its Lead's. One chart of the account speaks (RuCloser); every chart keeps the list.
+struct OrdSeen { ulong tk; string sym; string kind; double px; double told; double lots; int dg; uint at; int gone; bool here; };
+OrdSeen g_ordSeen[]; bool g_ordInit=false; long g_ordLogin=0;
+string OrdKind(long ty)
+  {
+   if(ty==ORDER_TYPE_BUY_LIMIT)  return "buy_limit";
+   if(ty==ORDER_TYPE_SELL_LIMIT) return "sell_limit";
+   if(ty==ORDER_TYPE_BUY_STOP)   return "buy_stop";
+   if(ty==ORDER_TYPE_SELL_STOP)  return "sell_stop";
+   if(ty==ORDER_TYPE_BUY_STOP_LIMIT)  return "buy_stop_limit";
+   if(ty==ORDER_TYPE_SELL_STOP_LIMIT) return "sell_stop_limit";
+   return "";
+  }
+void OrdTell(const OrdSeen &o,string act,double px)
+  {
+   if(!RuCloser()) return;
+   LiveEnqueue(StringFormat("{\"event\":\"order\",\"token\":\"%s\",\"ticket\":%I64u,\"login\":\"%I64d\",\"symbol\":\"%s\",\"act\":\"%s\",\"kind\":\"%s\",\"price\":%s,\"lots\":%s,\"digits\":%d}",
+                            g_syncTokenEff,o.tk,AccountInfoInteger(ACCOUNT_LOGIN),JsonSafe(o.sym),act,o.kind,DoubleToString(px,o.dg),DoubleToString(o.lots,2),o.dg));
+  }
+void OrdTick()
+  {
+   long lg=AccountInfoInteger(ACCOUNT_LOGIN);
+   if(StringLen(g_syncTokenEff)==0 || g_copyRole==CR_FOLLOW || lg<=0 || lg!=g_ordLogin){ ArrayResize(g_ordSeen,0); g_ordInit=false; g_ordLogin=lg; return; }
+   if(!TerminalInfoInteger(TERMINAL_CONNECTED)) return;
+   uint now=GetTickCount();
+   for(int i=ArraySize(g_ordSeen)-1;i>=0;i--) g_ordSeen[i].here=false;
+   for(int i=OrdersTotal()-1;i>=0;i--)
+     {
+      ulong tk=OrderGetTicket(i); if(tk==0 || !OrderSelect(tk)) continue;
+      string kind=OrdKind(OrderGetInteger(ORDER_TYPE)); if(kind=="") continue;
+      if(InpCopyMagic!=InpMagic && OrderGetInteger(ORDER_MAGIC)==InpCopyMagic) continue;
+      double px=OrderGetDouble(ORDER_PRICE_OPEN);
+      int at=-1;
+      for(int k=ArraySize(g_ordSeen)-1;k>=0;k--) if(g_ordSeen[k].tk==tk){ at=k; break; }
+      if(at<0)
+        {
+         long st=OrderGetInteger(ORDER_STATE); if(st!=ORDER_STATE_PLACED && st!=ORDER_STATE_PARTIAL) continue;   // on its way to the broker: next second
+         at=ArraySize(g_ordSeen); ArrayResize(g_ordSeen,at+1,16);
+         g_ordSeen[at].tk=tk; g_ordSeen[at].sym=OrderGetString(ORDER_SYMBOL); g_ordSeen[at].kind=kind; g_ordSeen[at].px=px; g_ordSeen[at].told=px;
+         g_ordSeen[at].lots=OrderGetDouble(ORDER_VOLUME_CURRENT); g_ordSeen[at].dg=(int)SymbolInfoInteger(g_ordSeen[at].sym,SYMBOL_DIGITS); g_ordSeen[at].at=now;
+         if(g_ordInit && (long)TimeCurrent()-(long)OrderGetInteger(ORDER_TIME_SETUP)<=120) OrdTell(g_ordSeen[at],"placed",px);
+        }
+      else
+        {
+         double half=SymbolInfoDouble(g_ordSeen[at].sym,SYMBOL_POINT)*0.5;
+         if(MathAbs(px-g_ordSeen[at].px)>half){ g_ordSeen[at].px=px; g_ordSeen[at].at=now; }
+         if(MathAbs(px-g_ordSeen[at].told)>half && now-g_ordSeen[at].at>=3000){ g_ordSeen[at].told=px; OrdTell(g_ordSeen[at],"moved",px); }
+        }
+      g_ordSeen[at].here=true; g_ordSeen[at].gone=0;
+     }
+   for(int i=ArraySize(g_ordSeen)-1;i>=0;i--)
+     {
+      if(g_ordSeen[i].here) continue;
+      long st=HistoryOrderSelect(g_ordSeen[i].tk) ? HistoryOrderGetInteger(g_ordSeen[i].tk,ORDER_STATE) : -1;
+      bool over=(st==ORDER_STATE_CANCELED || st==ORDER_STATE_EXPIRED || st==ORDER_STATE_FILLED || st==ORDER_STATE_REJECTED);
+      if(!over && ++g_ordSeen[i].gone<30) continue;   // its end is not in the history yet
+      if(st==ORDER_STATE_CANCELED) OrdTell(g_ordSeen[i],"cancelled",g_ordSeen[i].px);
+      if(st==ORDER_STATE_EXPIRED)  OrdTell(g_ordSeen[i],"expired",g_ordSeen[i].px);
+      ArrayRemove(g_ordSeen,i,1);
+     }
+   g_ordInit=true;
+  }
 void LiveReannounceOpen()
   {
    if(StringLen(g_syncTokenEff)==0) return;
@@ -4137,7 +4202,7 @@ void LiveSettingsTick()
    // never counted as a change (the server ignores it when comparing).
    double riskNow=(g_riskMode==RISK_PERCENT) ? CurrentBalance()*g_riskPercent/100.0
                  : ((g_riskMode==RISK_AMOUNT) ? g_riskAmount : 0.0);
-   LiveEnqueue(StringFormat("{\"event\":\"settings\",\"token\":\"%s\",\"login\":\"%I64d\",\"symbol\":\"%s\",\"ea_version\":\"9.25\",\"settings\":{%s,\"risk_money\":%s,\"trades_today\":%d,\"currency\":\"%s\",\"cloud\":%s,\"company\":\"%s\",\"server\":\"%s\",\"start_bal\":%s,\"bal\":%s,\"dep_total\":%s}}",
+   LiveEnqueue(StringFormat("{\"event\":\"settings\",\"token\":\"%s\",\"login\":\"%I64d\",\"symbol\":\"%s\",\"ea_version\":\"9.26\",\"settings\":{%s,\"risk_money\":%s,\"trades_today\":%d,\"currency\":\"%s\",\"cloud\":%s,\"company\":\"%s\",\"server\":\"%s\",\"start_bal\":%s,\"bal\":%s,\"dep_total\":%s}}",
                             g_syncTokenEff,AccountInfoInteger(ACCOUNT_LOGIN),_Symbol,body,DoubleToString(riskNow,2),g_tradesToday,AccountInfoString(ACCOUNT_CURRENCY),g_inCloud?"true":"false",
                             JsonSafe(AccountInfoString(ACCOUNT_COMPANY)),JsonSafe(AccountInfoString(ACCOUNT_SERVER)),DoubleToString(CpFirstDeposit(),2),   // v9.12: the Accounts tab's "Read from MT5" line
                             DoubleToString(g_setBal,2),DoubleToString(CpDepositsTotal(),2)));   // v9.23: a connected account's balance is MT5's own (ACCOUNT_BALANCE, never the risk override), and its top-ups
@@ -4533,7 +4598,7 @@ void LwOpen()
 // v9.06: MT5's Algo Trading button (and this EA's own "Allow Algo Trading") - off, no order can be placed, from here or from the app
 bool AlgoOn(){ return TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)!=0 && MQLInfoInteger(MQL_TRADE_ALLOWED)!=0; }
 int  g_lwAl=-1;                       // v9.06: Algo Trading as last told to the app
-string LwHi(){ return StringFormat("{\"v\":\"9.25\",\"sym\":\"%s\",\"dg\":%d,\"lg\":%I64d,\"tm\":%d,\"rl\":%d,\"al\":%d,\"mb\":%d,\"vp\":%d,\"cl\":%d}",_Symbol,_Digits,AccountInfoInteger(ACCOUNT_LOGIN),AppTradeOn()?1:0,g_lwRelay?1:0,AlgoOn()?1:0,TerminalInfoInteger(TERMINAL_MAXBARS),g_onVps?1:0,g_inCloud?1:0); }   // al: Algo Trading on (9.06); vp: on the MT5 VPS (9.08)
+string LwHi(){ return StringFormat("{\"v\":\"9.26\",\"sym\":\"%s\",\"dg\":%d,\"lg\":%I64d,\"tm\":%d,\"rl\":%d,\"al\":%d,\"mb\":%d,\"vp\":%d,\"cl\":%d}",_Symbol,_Digits,AccountInfoInteger(ACCOUNT_LOGIN),AppTradeOn()?1:0,g_lwRelay?1:0,AlgoOn()?1:0,TerminalInfoInteger(TERMINAL_MAXBARS),g_onVps?1:0,g_inCloud?1:0); }   // al: Algo Trading on (9.06); vp: on the MT5 VPS (9.08)
 // v9.06 (Nestor, 19 Oct 2026: "whatever messages appear in MT5 i need to also see them in the app"): every message this EA writes on its
 // chart (Flash) goes to Session Terminal too, which shows it on Live Charts. Only while the line is up; nothing is queued.
 void LwMsg(string m)
@@ -9097,6 +9162,7 @@ void OnTimer()
    SyncFlush(3);
    BalFlush(2);
    if(TimeCurrent()-g_liveReAt>=20){ g_liveReAt=TimeCurrent(); LiveReannounceOpen(); }   // v4.3: keep open trades on the live feed
+   OrdTick();            // v9.26: pending orders placed, moved, cancelled or expired
    LiveSettingsTick();   // v8.6: your EA settings -> Session Terminal, when they change
    AlertPoll();          // v8.99: the member's price alerts for this symbol (every minute while there are any, else every 5)
    VolServe();           // v9.00: candles a volume profile asked for, again with their volume

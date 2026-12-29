@@ -47,7 +47,7 @@
 // ============================================================
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { afterAlert, afterBE, afterClose, afterCloseTrade, afterCopyFail, afterEaChange, afterLock, afterOpen, afterPartial, afterRisk, afterWiden, checkNoStop, utcDay } from "../_shared/nudges.ts";
+import { afterAlert, afterBE, afterClose, afterCloseTrade, afterCopyFail, afterEaChange, afterLock, afterOpen, afterOrder, afterPartial, afterRisk, afterWiden, checkNoStop, utcDay } from "../_shared/nudges.ts";
 
 // deno-lint-ignore no-explicit-any
 declare const EdgeRuntime: { waitUntil(p: Promise<any>): void } | undefined;
@@ -87,7 +87,7 @@ Deno.serve(async (req) => {
   const isAlert = event === "alert";                // no ticket either: a price alert of the member's
   if (
     !token ||
-    (event !== "open" && event !== "close" && event !== "be" && event !== "sl" && event !== "partial" && event !== "copy_fail" && !isSettings && !isAlert) ||
+    (event !== "open" && event !== "close" && event !== "be" && event !== "sl" && event !== "partial" && event !== "copy_fail" && event !== "order" && !isSettings && !isAlert) ||
     (!isSettings && !isAlert && (!ticketStr || ticketStr === "0" || ticketStr === "null" || ticketStr === "undefined"))
   ) {
     return json({ error: "empty or malformed live event" }, 400);
@@ -144,6 +144,23 @@ Deno.serve(async (req) => {
     if (cErr) return json({ error: cErr.message }, 500);
     await admin.from("copy_refusals").delete().eq("user_id", userId).lt("at", new Date(Date.now() - 7 * 86400000).toISOString());
     later("copy", afterCopyFail(admin, userId, row));
+    return json({ ok: true });
+  }
+
+  // A pending order placed, moved, cancelled or expired (EA 9.26, 29 Dec 2026): one row per order and what happened, kept 7 days.
+  if (event === "order") {
+    const login = String(body.login ?? "").trim().slice(0, 32), act = String(body.act ?? ""), kind = String(body.kind ?? ""), price = Number(body.price);
+    if (!login || !["placed", "moved", "cancelled", "expired"].includes(act) || !/^(buy|sell)_(limit|stop|stop_limit)$/.test(kind) || !(price > 0)) return json({ error: "bad order event" }, 400);
+    const row = {
+      user_id: userId, login, ticket: ticketStr.slice(0, 32), act, kind, symbol: String(body.symbol ?? "").slice(0, 32) || null, price,
+      digits: Math.min(8, Math.max(0, Math.trunc(Number(body.digits)) || 0)), lots: Number.isFinite(Number(body.lots)) ? Number(body.lots) : null, at: new Date().toISOString(),
+    };
+    const { data: was } = await admin.from("order_events").select("price").eq("user_id", userId).eq("login", login).eq("ticket", row.ticket).eq("act", act).maybeSingle();
+    if (was && (act !== "moved" || Number(was.price) === price)) return json({ ok: true });   // a repeat
+    const { error: oErr } = await admin.from("order_events").upsert(row, { onConflict: "user_id,login,ticket,act" });
+    if (oErr) return json({ error: oErr.message }, 500);
+    await admin.from("order_events").delete().eq("user_id", userId).lt("at", new Date(Date.now() - 7 * 86400000).toISOString());
+    later("order", afterOrder(admin, userId, row));
     return json({ ok: true });
   }
 

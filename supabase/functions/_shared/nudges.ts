@@ -233,6 +233,11 @@ const T: Record<string, [string, string]> = {
   // closed by hand, from the app or by the EA (29 Dec 2026, Nestor: "can we create nudges for manually closed trades"); a margin stop-out
   tr_closed: ["Your {SYM} {SIDE} is closed: {PNL}{X}.", "Tu operación {SIDEF} de {SYM} está cerrada: {PNL}{X}."],
   tr_so: ["Your broker closed your {SYM} {SIDE} for low margin: {PNL}{X}.", "Tu bróker ha cerrado tu operación {SIDEF} de {SYM} por falta de margen: {PNL}{X}."],
+  // pending orders (EA 9.26, 29 Dec 2026): placed, moved, cancelled, expired
+  tr_ordnew: ["{SYM} {K} placed at {P}.", "Orden {K} de {SYM} puesta en {P}."],
+  tr_ordmv: ["Your {SYM} {K} moved to {P}.", "Tu orden {K} de {SYM} se ha movido a {P}."],
+  tr_ordx: ["Your {SYM} {K} at {P} is cancelled.", "Tu orden {K} de {SYM} en {P} está cancelada."],
+  tr_ordexp: ["Your {SYM} {K} at {P} has expired.", "Tu orden {K} de {SYM} en {P} ha caducado."],
   w_pips: ["pips", "pips"], w_points: ["points", "puntos"],
   tr_trail: ["Stop trailed to +{R}R on your {SYM} {SIDE} — {M} locked in.", "Stop movido a +{R}R en tu operación {SIDEF} de {SYM}: {M} asegurados."],
   tr_trail_nr: ["Stop trailed on your {SYM} {SIDE} — {M} locked in.", "Stop movido en tu operación {SIDEF} de {SYM}: {M} asegurados."],
@@ -792,6 +797,21 @@ export async function afterCopyFail(admin: Any, userId: string, row: Any) {
     ? (es ? `${name} aún no ha copiado tu ${sym} ${side}: ${why}.` : `${name} hasn't copied your ${sym} ${side} yet: ${why}.`)
     : (es ? `${name} no copió tu ${sym} ${side}: ${why}.` : `${name} didn't copy your ${sym} ${side}: ${why}.`);
   return await deliver(admin, userId, "trade", [item(row.kind === "close" || row.kind === "cancel" ? "tr_copyclose" : "tr_copy", String(row.login) + ":" + String(row.ticket), text, null)], es, 0);
+}
+
+// ---------- pending orders (EA 9.26, 29 Dec 2026) ----------
+// Nestor: "can we create nudges for manually closed trades and anything done manually too" and, on orders placed or cancelled by hand, "do this
+// too". The EA says one was placed, moved, cancelled or expired; the app says it on screen from the same row (order_events), under the same key.
+const ORD_RULE: Record<string, string> = { placed: "tr_ordnew", moved: "tr_ordmv", cancelled: "tr_ordx", expired: "tr_ordexp" };
+export async function afterOrder(admin: Any, userId: string, row: Any) {
+  await sleep(8000);
+  const rule = ORD_RULE[row.act]; if (!rule) return;
+  const ctx = await loadCtx(admin, userId); if (!ctx || !cfgOf(ctx.j).trades) return;
+  const { data: now } = await admin.from("order_events").select("price").eq("user_id", userId).eq("login", row.login).eq("ticket", row.ticket).eq("act", row.act).maybeSingle();
+  if (row.act === "moved" && (!now || Number(now.price) !== Number(row.price))) return;   // moved again since: that one speaks
+  const es = esOf(ctx.j), P = Number(row.price).toFixed(row.digits);
+  const text = tr(rule, es).replace("{SYM}", symCore(row.symbol) || String(row.symbol || "")).replace("{K}", String(row.kind).replace(/_/g, " ")).replace("{P}", P);
+  return await deliver(admin, userId, "trade", [item(rule, row.ticket + (row.act === "moved" ? ":" + P : ""), text, null)], es, 0);
 }
 
 // ---------- trade alerts (EA 8.86) ----------

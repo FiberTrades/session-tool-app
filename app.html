@@ -8802,7 +8802,7 @@ try {
         <input type="checkbox" id="settings-nudges-trades" checked>
         <span class="tk-switch-track"><span class="tk-switch-knob"></span></span>
       </label>
-      <p class="settings-hint" data-i18n="settings.nudges_trades_hint">A card and a chime when your stop moves to break-even, when a trade closes, whether by your target, your stop or by hand, and when you move your stop or target. Needs the EA (8.86 or newer).</p>
+      <p class="settings-hint" data-i18n="settings.nudges_trades_hint">A card and a chime when your stop moves to break-even, when a trade closes, whether by your target, your stop or by hand, when you move your stop or target, and when a pending order is placed, moved or cancelled. Needs the EA (8.86 or newer).</p>
       <p class="settings-hint" data-i18n="settings.nudges_phone_hint">On your phone: with notifications allowed for Session Terminal, nudges and trade alerts arrive as phone notifications while the app is closed. One you already saw on screen is never sent again. Community settings → Notifications turns each kind on or off.</p>
       <!-- Squawk (Nestor, 25 Dec 2026: "how are members going to know they have to click here to find the squawk options?"). The same switch as in the ticker's panel. -->
       <label class="settings-label" style="margin-top:22px;" id="set-squawk" data-i18n="settings.squawk_label">Squawk</label>
@@ -9915,12 +9915,16 @@ try {
       'nudge.tr_tpmv': 'Target moved on your {SYM} {SIDE}, now at {R}.',
       'nudge.tr_tpx': 'Target removed from your {SYM} {SIDE}.',
       'nudge.tr_tpset': 'Target set on your {SYM} {SIDE} at {R}.',
+      'nudge.tr_ordnew': '{SYM} {K} placed at {P}.',
+      'nudge.tr_ordmv': 'Your {SYM} {K} moved to {P}.',
+      'nudge.tr_ordx': 'Your {SYM} {K} at {P} is cancelled.',
+      'nudge.tr_ordexp': 'Your {SYM} {K} at {P} has expired.',
       'nudge.w_long_f': 'long',
       'nudge.w_short_f': 'short',
       'nudge.w_points': 'points',
       'settings.nudges_trades_label': 'Trade alerts',
       'settings.nudges_trades_toggle': 'Alert me about my trades',
-      'settings.nudges_trades_hint': 'A card and a chime when your stop moves to break-even, when a trade closes, whether by your target, your stop or by hand, and when you move your stop or target. Needs the EA (8.86 or newer).',
+      'settings.nudges_trades_hint': 'A card and a chime when your stop moves to break-even, when a trade closes, whether by your target, your stop or by hand, when you move your stop or target, and when a pending order is placed, moved or cancelled. Needs the EA (8.86 or newer).',
       'settings.nudges_phone_hint': 'On your phone: with notifications allowed for Session Terminal, nudges and trade alerts arrive as phone notifications while the app is closed. One you already saw on screen is never sent again. Community settings → Notifications turns each kind on or off.',
       'nudge.widen_say': 'Did you move your stop away?',
       'nudge.big_risk': 'This trade risks {R}. Your max per trade is {P}.',
@@ -11914,12 +11918,16 @@ try {
       'nudge.tr_tpmv': 'Objetivo movido en tu operación {SIDEF} de {SYM}, ahora en {R}.',
       'nudge.tr_tpx': 'Objetivo quitado de tu operación {SIDEF} de {SYM}.',
       'nudge.tr_tpset': 'Objetivo puesto en tu operación {SIDEF} de {SYM} en {R}.',
+      'nudge.tr_ordnew': 'Orden {K} de {SYM} puesta en {P}.',
+      'nudge.tr_ordmv': 'Tu orden {K} de {SYM} se ha movido a {P}.',
+      'nudge.tr_ordx': 'Tu orden {K} de {SYM} en {P} está cancelada.',
+      'nudge.tr_ordexp': 'Tu orden {K} de {SYM} en {P} ha caducado.',
       'nudge.w_long_f': 'larga',
       'nudge.w_short_f': 'corta',
       'nudge.w_points': 'puntos',
       'settings.nudges_trades_label': 'Avisos de operación',
       'settings.nudges_trades_toggle': 'Avísame de mis operaciones',
-      'settings.nudges_trades_hint': 'Una tarjeta y un sonido cuando tu stop pasa a break-even, cuando se cierra una operación, por tu objetivo, por tu stop o a mano, y cuando mueves tu stop o tu objetivo. Necesita el EA (8.86 o posterior).',
+      'settings.nudges_trades_hint': 'Una tarjeta y un sonido cuando tu stop pasa a break-even, cuando se cierra una operación, por tu objetivo, por tu stop o a mano, cuando mueves tu stop o tu objetivo, y cuando se pone, se mueve o se cancela una orden pendiente. Necesita el EA (8.86 o posterior).',
       'settings.nudges_phone_hint': 'En tu móvil: con las notificaciones de Session Terminal permitidas, los avisos y los avisos de operación llegan como notificaciones mientras la app está cerrada. Uno que ya viste en pantalla nunca se envía otra vez. Ajustes de la comunidad → Notificaciones activa o desactiva cada tipo.',
       'nudge.widen_say': '¿Has alejado el stop?',
       'nudge.big_risk': 'Esta operación arriesga {R}. Tu máximo por operación es {P}.',
@@ -20659,6 +20667,16 @@ try {
         } catch (e) {}
       }, 4000);
     }
+    /* A pending order placed, moved, cancelled or expired (EA 9.26, 29 Dec 2026): the server's row (order_events), said once. */
+    function orderAlert(r) {
+      try {
+        var rule = { placed: 'tr_ordnew', moved: 'tr_ordmv', cancelled: 'tr_ordx', expired: 'tr_ordexp' }[r && r.act];
+        if (!rule || !eligibleTrades() || !fresh(msOf(r.at)) || !(Number(r.price) > 0)) return;
+        var P = Number(r.price).toFixed(Math.min(8, Math.max(0, Number(r.digits) || 0))), id = r.ticket + (r.act === 'moved' ? ':' + P : '');
+        if (handled[rule + id]) return; handled[rule + id] = 1;
+        raise([{ rule: rule, text: t('nudge.' + rule).replace('{SYM}', trSym(r.symbol)).replace('{K}', String(r.kind || '').replace(/_/g, ' ')).replace('{P}', P) }], id);
+      } catch (e) {}
+    }
     function tradeAlert(k, cur, raw, mates) {
       try { levelAlert(k, cur, raw); } catch (e) {}
       try {
@@ -21324,7 +21342,7 @@ try {
         return { acc: acc, dLim: dLim, left: left, one: one, lim: lim, n: n + hand, ddAmt: ddAmt, room: room };
       } catch (e) { return null; }
     }
-    return { observe: observe, markOld: markOld, ack: ack, chime: chime, eaChanged: eaChanged, copyFail: copyFail, dayHtml: dayHtml, aiPack: aiPack,
+    return { observe: observe, order: orderAlert, markOld: markOld, ack: ack, chime: chime, eaChanged: eaChanged, copyFail: copyFail, dayHtml: dayHtml, aiPack: aiPack,
              netToday: function (acc) { try { return todayNet(acc, dayState()).net; } catch (e) { return 0; } },   // the order rules' daily loss (24 Oct 2026)
              budget: budget, redNewsFor: function (curs) { return redNews(curs); }, mediumNewsFor: function (curs) { return redNews(curs, 'medium'); }, myCurs: myCurs, cursOf: cursOf,
              periodHtml: periodHtml, periodStats: periodStats, newsTick: newsTick, dayList: dayList, results: resultsIn, _isSepLogin: isSepLogin,
@@ -80550,6 +80568,7 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
     ch = eaChan = sb.channel('ea-settings:'+uid)
       .on('postgres_changes',{event:'*',schema:'public',table:'ea_settings',filter:'user_id=eq.'+uid},function(p){ try{ if(p.new && p.new.login && window.__stEA) window.__stEA.apply(p.new); }catch(e){} })
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'ea_settings_log',filter:'user_id=eq.'+uid},function(p){ try{ if(p.new && window.__stEA) window.__stEA.logged(p.new); }catch(e){} })
+      .on('postgres_changes',{event:'*',schema:'public',table:'order_events',filter:'user_id=eq.'+uid},function(p){ try{ if(p.new && p.new.ticket && window.__stNudge) window.__stNudge.order(p.new); }catch(e){} })
       .on('postgres_changes',{event:'*',schema:'public',table:'copy_refusals',filter:'user_id=eq.'+uid},function(p){ try{ if(!window.__stCopyFail) return; if(p.eventType==='DELETE') window.__stCopyFail.remove(p.old); else if(p.new) window.__stCopyFail.apply(p.new); }catch(e){} })
       .subscribe(function(status){
         if(ch !== eaChan) return;

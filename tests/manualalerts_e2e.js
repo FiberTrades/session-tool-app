@@ -47,8 +47,20 @@
     send(920004, { sl_r: -0.7, tp_r: 2 }); ok('the target set', await until(T.tpset), card());
     send(920005, { sl_r: -1, tp_r: 2 }); send(920005, { sl_r: -0.3, tp_r: 2 }); shut(920005, 33, 'manual'); await hit('+£33.00'); await W(4500);
     ok('moved, then closed before it settled: only the close is said', has('+£33.00') && !/−0\.3R/.test(card()), card());
-    D.settings.nudges.trades = false; send(920006, { sl_r: -1, tp_r: 2 }); send(920006, { sl_r: -0.4, tp_r: 2 }); shut(910006, 55, 'manual'); await W(4600);
-    ok('Trade alerts off: nothing', !/−0\.4R|55\.00/.test(card()), card());
+    // pending orders (EA 9.26): the server's rows, a repeat said once, each move its own line, an old one never
+    var ord = function (tk, act, px, ago) { window.__stNudge.order({ ticket: String(tk), login: '90001234', act: act, kind: 'buy_limit', symbol: 'EURUSD', price: px, digits: 5, at: iso(ago || 0) }); };
+    var n = function (re) { return (card().match(re) || []).length; };
+    ord(1, 'placed', 1.1725); ord(1, 'placed', 1.1725); await W(300);
+    ok('an order placed: said once', n(es ? /Orden buy limit de EURUSD puesta en 1\.17250\./g : /EURUSD buy limit placed at 1\.17250\./g) === 1, card());
+    ord(1, 'moved', 1.173); await W(300); ord(1, 'moved', 1.174); await W(300);
+    ok('moved twice: each place', n(es ? /se ha movido a 1\.17[34]00\./g : /buy limit moved to 1\.17[34]00\./g) === 2, card());
+    ord(1, 'cancelled', 1.174); await W(300); ok('cancelled', n(es ? /en 1\.17400 est\u00e1 cancelada\./g : /at 1\.17400 is cancelled\./g) === 1, card());
+    ok('seen here, so not on the phone, under the server\'s own keys', ['seen:tr_ordnew:1', 'seen:tr_ordmv:1:1.17400', 'seen:tr_ordx:1'].every(function (k) { return claims.indexOf(k) >= 0; }), claims);
+    ord(2, 'expired', 1.18); await W(300); ok('expired', n(es ? /1\.18000 ha caducado\./g : /1\.18000 has expired\./g) === 1, card());
+    ord(3, 'placed', 1.19, 900000); await W(300); ok('an old one: nothing', card().indexOf('1.19000') < 0, card());
+    ord(4, 'x', 1.2);
+    D.settings.nudges.trades = false; send(920006, { sl_r: -1, tp_r: 2 }); send(920006, { sl_r: -0.4, tp_r: 2 }); shut(910006, 55, 'manual'); ord(5, 'placed', 1.21); await W(4600);
+    ok('Trade alerts off: nothing', !/−0\.4R|55\.00|1\.2/.test(card()), card());
     ok('no nudge history entry', !Object.keys(D.nudgeLog || {}).some(function (d) { return Object.keys(D.nudgeLog[d]).some(function (k) { return /^tr_/.test(k); }); }));
     var R = document.getElementById('st-nudge'), bx = R && R.getBoundingClientRect(); ok('the card stays on the screen', !!bx && bx.left >= 0 && bx.right <= innerWidth + 1 && bx.top >= 0, bx && [bx.left, bx.right, bx.top, innerWidth]);
   } catch (e) { ok('test ran', false, String(e && e.stack || e)); }
