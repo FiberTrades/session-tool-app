@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Minimalist Manager"
 #property link      "https://www.mql5.com"
-#property version   "9.26"
+#property version   "9.27"
 #property description "Minimalist manual trade manager: risk-based lot sizing,"
 #property description "hover-to-set stop with min/max clamp, single take-profit,"
 #property description "and a draggable break-even line. Discretionary tool -"
@@ -4202,7 +4202,7 @@ void LiveSettingsTick()
    // never counted as a change (the server ignores it when comparing).
    double riskNow=(g_riskMode==RISK_PERCENT) ? CurrentBalance()*g_riskPercent/100.0
                  : ((g_riskMode==RISK_AMOUNT) ? g_riskAmount : 0.0);
-   LiveEnqueue(StringFormat("{\"event\":\"settings\",\"token\":\"%s\",\"login\":\"%I64d\",\"symbol\":\"%s\",\"ea_version\":\"9.26\",\"settings\":{%s,\"risk_money\":%s,\"trades_today\":%d,\"currency\":\"%s\",\"cloud\":%s,\"company\":\"%s\",\"server\":\"%s\",\"start_bal\":%s,\"bal\":%s,\"dep_total\":%s}}",
+   LiveEnqueue(StringFormat("{\"event\":\"settings\",\"token\":\"%s\",\"login\":\"%I64d\",\"symbol\":\"%s\",\"ea_version\":\"9.27\",\"settings\":{%s,\"risk_money\":%s,\"trades_today\":%d,\"currency\":\"%s\",\"cloud\":%s,\"company\":\"%s\",\"server\":\"%s\",\"start_bal\":%s,\"bal\":%s,\"dep_total\":%s}}",
                             g_syncTokenEff,AccountInfoInteger(ACCOUNT_LOGIN),_Symbol,body,DoubleToString(riskNow,2),g_tradesToday,AccountInfoString(ACCOUNT_CURRENCY),g_inCloud?"true":"false",
                             JsonSafe(AccountInfoString(ACCOUNT_COMPANY)),JsonSafe(AccountInfoString(ACCOUNT_SERVER)),DoubleToString(CpFirstDeposit(),2),   // v9.12: the Accounts tab's "Read from MT5" line
                             DoubleToString(g_setBal,2),DoubleToString(CpDepositsTotal(),2)));   // v9.23: a connected account's balance is MT5's own (ACCOUNT_BALANCE, never the risk override), and its top-ups
@@ -4598,7 +4598,7 @@ void LwOpen()
 // v9.06: MT5's Algo Trading button (and this EA's own "Allow Algo Trading") - off, no order can be placed, from here or from the app
 bool AlgoOn(){ return TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)!=0 && MQLInfoInteger(MQL_TRADE_ALLOWED)!=0; }
 int  g_lwAl=-1;                       // v9.06: Algo Trading as last told to the app
-string LwHi(){ return StringFormat("{\"v\":\"9.26\",\"sym\":\"%s\",\"dg\":%d,\"lg\":%I64d,\"tm\":%d,\"rl\":%d,\"al\":%d,\"mb\":%d,\"vp\":%d,\"cl\":%d}",_Symbol,_Digits,AccountInfoInteger(ACCOUNT_LOGIN),AppTradeOn()?1:0,g_lwRelay?1:0,AlgoOn()?1:0,TerminalInfoInteger(TERMINAL_MAXBARS),g_onVps?1:0,g_inCloud?1:0); }   // al: Algo Trading on (9.06); vp: on the MT5 VPS (9.08)
+string LwHi(){ return StringFormat("{\"v\":\"9.27\",\"sym\":\"%s\",\"dg\":%d,\"lg\":%I64d,\"tm\":%d,\"rl\":%d,\"al\":%d,\"mb\":%d,\"vp\":%d,\"cl\":%d}",_Symbol,_Digits,AccountInfoInteger(ACCOUNT_LOGIN),AppTradeOn()?1:0,g_lwRelay?1:0,AlgoOn()?1:0,TerminalInfoInteger(TERMINAL_MAXBARS),g_onVps?1:0,g_inCloud?1:0); }   // al: Algo Trading on (9.06); vp: on the MT5 VPS (9.08)
 // v9.06 (Nestor, 19 Oct 2026: "whatever messages appear in MT5 i need to also see them in the app"): every message this EA writes on its
 // chart (Flash) goes to Session Terminal too, which shows it on Live Charts. Only while the line is up; nothing is queued.
 void LwMsg(string m)
@@ -8599,6 +8599,31 @@ void AsideSet(bool on)
      }
    BuildPanel(); DrawHint(); ChartRedraw();
   }
+// v9.27 (29 Dec 2026): MT5 throws away a terminal global variable nobody used for 4 weeks when it starts, and goes by the file, which is
+// only written by a flush or a proper close. A cloud MT5 is ended from outside, so on an account nobody touched for a month the file still
+// had last month's times: a member's Lead came back from a restart with its copier off. Reading a value counts as using it, so the
+// EA's own lasting ones are read (never written: another chart may be changing one) and the file saved, a minute after a start
+// and every 6 hours, by one chart. Per-trade values are left to age out as before.
+#define KEEP_EVERY  21600000   // ms between saves
+void KeepTick()
+  {
+   static ulong s_at=0; static bool s_first=true;
+   ulong now=GetTickCount64();
+   if(s_at==0){ s_at=now; return; }
+   if(now-s_at<(ulong)(s_first ? 60000 : KEEP_EVERY)) return;
+   s_at=now; s_first=false;
+   if(MQLInfoInteger(MQL_TESTER)!=0 || AccountInfoInteger(ACCOUNT_LOGIN)<=0 || !RuCloser()) return;
+   string pre[]={"MM_","MTM_","MMC_ROLE_","MMC_WISH_","MMC_FOLAT_","STAIMG_"};
+   int kept=0;
+   for(int i=GlobalVariablesTotal()-1;i>=0;i--)
+     {
+      string nm=GlobalVariableName(i);
+      for(int k=0;k<ArraySize(pre);k++)
+         if(StringFind(nm,pre[k])==0){ double v=0; if(GlobalVariableGet(nm,v)) kept++; break; }
+     }
+   GlobalVariablesFlush();
+   PrintFormat("Session Terminal: %d saved settings kept.",kept);
+  }
 // At the start and once a second (OnTimer): the VPS copy reports, any other copy asks when due
 void AsideTick(bool start)
   {
@@ -9128,6 +9153,7 @@ void OnTimer()
    if(s_lastSec!=0 && _nowMs-s_lastSec<1000) return;
    s_lastSec=_nowMs;
    static uint s_whyGc=0; if(s_whyGc==0 || _nowMs-s_whyGc>3600000){ s_whyGc=_nowMs; GlobalVariablesDeleteAll("MMC_WHY_",TimeLocal()-6*3600); GlobalVariablesDeleteAll("MMC_RPT_",TimeLocal()-48*3600); }   // v9.18: old close reasons
+   KeepTick();                              // v9.27: MT5 never drops the EA's own saved values
    AsideTick(false);                        // v9.08: the VPS copy reports; any other copy asks whether to stand aside
    if(g_aside){ CpRoleSync(); DrawInfoReadout(); AccountLabel(false); if(g_flashMsg!="" && GetTickCount64()>=g_flashUntil) DrawHint(); ChartRedraw(); return; }   // v9.10: + CpRoleSync
    if(SyncPositionLines()) ChartRedraw();   // v8.87: a stop / target moved outside the EA, in a quiet market or with the EA off
