@@ -1088,6 +1088,16 @@ try{if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacInt
   .mt5c-ask-list { display: flex; flex-direction: column; gap: 8px; }
   .mt5c-ask-list .mt5c-btn { width: 100%; justify-content: flex-start; height: 40px; }
   .mt5c-ask-hint { font: 12px/1.5 Inter, system-ui, sans-serif; color: var(--text-dim); margin: 14px 0 0; }
+  .fl .modal-actions { gap: 10px; }
+  .fl .mt5c-ask-hint { margin-top: 6px; }
+  .fl .fl-l + .mt5c-ask-hint { margin-top: 14px; }
+  .fl .modal-actions .sacc-add-btn { border-color: var(--text); color: var(--text); }
+  .fl-r span::first-letter { text-transform: uppercase; }
+  .fl-r span { display: block; }
+  .fl-l { border-top: 1px solid var(--border); }
+  .fl-r { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--border); font: 13px/1.5 Inter, system-ui, sans-serif; color: var(--text-mid); }
+  .fl-r b { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+  .fl-r.no span { color: #E56767; }
   .mt5c-ask .modal-actions { margin-top: 20px; display: flex; justify-content: center; }   /* 26 Nov 2026: Decide later sat 6px under the hint */
   .mt5c-more { padding: 0 0 16px; font: 12.5px/1.65 Inter, system-ui, sans-serif; color: var(--text-mid); }
   .mt5c-ol { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 10px; }
@@ -20108,6 +20118,7 @@ try {
       },
       render: render,
       // Trades open right now, with their symbol - the red-news timer checks them against releases.
+      openOn: function (lg) { return _allRows().some(function (r) { return r && !r.closed && String(r.login) === String(lg); }); },   // any trade open on that MT5 account, a copy too
       openList: function () { return _ideas(_allRows()).map(function (i) { return i.main; }).filter(function (r) { return r && !r.closed; }).map(function (r) { return { ticket: r.ticket, symbol: r.symbol, seenAt: r.seenAt }; }); },   // one per idea
       // The open trades as ideas (a trade and its copies), for the Session Live trade card.
       openIdeas: function () { return _ideas(_allRows()).filter(function (i) { return i.main && !i.main.closed; }); }
@@ -80773,7 +80784,7 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
         .on('broadcast', { event: 'bars' }, function (m) { stat.bars++; try { if (window.__stLC) window.__stLC.bars(m && m.payload); } catch (e) {} })
         .on('broadcast', { event: 'acct' }, function (m) { try { if (window.__stLC && window.__stLC.acct) window.__stLC.acct(m && m.payload); } catch (e) {} })      // the account for the Trade tab (9.02)
         .on('broadcast', { event: 'dhist' }, function (m) { try { if (window.__stLC && window.__stLC.dhist) window.__stLC.dhist(m && m.payload); } catch (e) {} })   // the History tab's closed positions (9.02)
-        .on('broadcast', { event: 'set' }, function (m) { try { if (window.__stLC && window.__stLC.set) window.__stLC.set(m && m.payload); } catch (e) {} try { if (window.__stRules) window.__stRules._eaSet(m && m.payload); } catch (e) {} })          // an EA's panel settings (9.02)
+        .on('broadcast', { event: 'set' }, function (m) { try { if (window.__stLC && window.__stLC.set) window.__stLC.set(m && m.payload); } catch (e) {} try { if (window.__stRules) window.__stRules._eaSet(m && m.payload); } catch (e) {} try { if (window.__stFromLead) window.__stFromLead.set(m && m.payload); } catch (e) {} })          // an EA's panel settings (9.02)
         .on('broadcast', { event: 'q' }, function (m) { try { if (window.__stLC && window.__stLC.q) window.__stLC.q(m && m.payload); } catch (e) {} })              // the watchlist's prices (EA 9.02)
         .on('broadcast', { event: 'symlist' }, function (m) { try { if (window.__stLC && window.__stLC.symlist) window.__stLC.symlist(m && m.payload); } catch (e) {} })   // the broker's symbols, searched
         .on('broadcast', { event: 'ack' }, function (m) { try { if (window.__stTM) window.__stTM.ack(m && m.payload); } catch (e) {} })   // an EA's answer to a command
@@ -82230,6 +82241,8 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
       var cr = roleOf(lg), old = !!v && parseFloat(v) < 9.1, cpWait = !!c && c.status !== 'running' && !v;
       h += row(T('Trade copier', 'Copiador'), cpWait ? T('Set this once its MT5 has signed in.', 'Elígelo cuando su MT5 haya iniciado sesión.') : T('A Lead’s trades are copied by its Follow accounts, each at its own risk.', 'Las cuentas Seguidor copian las operaciones del Líder, cada una con su propio riesgo.'),
         '<select class="settings-input mt5c-pick" data-mt5c-role="' + esc(lg) + '"' + ((old || cpWait) ? ' disabled' : '') + '>' + [['off', T('Off', 'Apagado')], ['lead', T('Lead', 'Líder')], ['follow', T('Follow', 'Seguidor')]].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cr ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>');
+      var fld = (!cpWait && cr !== 'lead') ? flLead(lg) : null;   // Set up like your Lead, any time (29 Dec 2026)
+      if (fld) h += row(T('Settings from your Lead', 'Ajustes de tu Líder'), T('Risk, stops, target and daily limits of ' + esc(flAccOf(fld).name) + '. You see them before anything changes.', 'Riesgo, stops, objetivo y límites diarios de ' + esc(flAccOf(fld).name) + '. Los ves antes de cambiar nada.'), '<button type="button" class="settings-btn" data-sacc-fromlead="' + esc(lg) + '">' + T('Copy settings', 'Copiar ajustes') + '</button>');
       // its charts on the server: no row here since 24 Oct 2026 - a symbol opened in Live Charts is added by itself (__stCloudWantSym)
     });
     return h;
@@ -82441,6 +82454,93 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
     if (!id) id = D().activeAccountId;
     if (id) window.__stAccOpen(id, 'rules');
   };
+  /* ---- Set up like your Lead (Nestor, 29 Dec 2026: "when adding an account when there is already a lead account in the app can the app ask if
+     the new account wants to copy all settings, daily limits, TP targets ,risk etc from the lead account"). A new MT5 account signs in while
+     another is the Lead: asked once, with the figures it would get. Yes sends each chart the Lead's Trade Manager settings ("cfg", as the
+     Charts panel does) and copies the member's own rules for the day. An amount follows the account's size: 500 on 70,000 is 71 on 10,000,
+     never 500 on both. The firm's own rules, the Lead's name and the copier's role are never touched, nor is an account with a trade open.
+     Charts it opens in the next 7 days get theirs when they first check in. Not now is final; Settings, Accounts, its MT5 has it any time. */
+  var FL = { sets: {}, bg: null, tmr: 0, st: null };
+  function flCanon(r) { try { return window.__stPractice._canon(r); } catch (e) { return String(r || '').toUpperCase(); } }
+  function flSet(p) { if (!p || !p.s || !p.st || p.lg == null) return; var lg = String(p.lg); (FL.sets[lg] = FL.sets[lg] || {})[flCanon(p.s)] = { raw: p.s, st: p.st, at: Date.now() }; }
+  function flAccOf(lg) { var m = D().mt5LoginMap || {}; return m[lg] ? accById(m[lg]) : null; }
+  function flLead(not) { var out = null; Object.keys(D().mt5LoginMap || {}).forEach(function (lg) { var a = flAccOf(lg); if (!out && lg !== String(not) && a && a.status === 'active' && roleOf(lg) === 'lead') out = lg; }); return out; }
+  function flSize(acc) { var f = facts(acc); return +f.size || +f.start || +acc.startingBalance || +f.bal || 0; }
+  // what an amount is worth on the new account: the same share of its size; null = a size is not known, so amounts stay as they are
+  function flK(la, na) { var a = flSize(la), b = flSize(na); if (!(a > 0 && b > 0)) return null; var k = b / a, same = String(facts(la).cur || la.currency || '') === String(facts(na).cur || na.currency || ''); return (same && Math.abs(k - 1) < 0.005) ? 1 : k; }
+  function flAmt(v, k) { v = +v || 0; if (k === 1) return v; v = v * k; return v >= 20 ? Math.floor(v) : Math.floor(v * 100) / 100; }
+  function flNum(v) { return String(Math.round((+v || 0) * 100) / 100); }
+  // one chart: the settings it should end up with, in its own units
+  function flWant(ls, ns, k) {
+    var lp = +ls.pip || 0, np = +ns.pip || 0, u = (lp > 0 && np > 0) ? lp / np : 1, w = {}, dist = function (v) { return Math.round((+v || 0) * u * 100) / 100; };
+    var money = ls.risk_mode === 'percent' || k != null;
+    if (money) { w.risk_mode = ls.risk_mode; if (ls.risk_mode === 'percent') w.risk_percent = +ls.risk_percent || 0; else if (ls.risk_mode === 'lots') w.fixed_lot = k === 1 ? +ls.fixed_lot : Math.max(0.01, Math.floor((+ls.fixed_lot || 0) * k * 100) / 100); else w.risk_amount = flAmt(ls.risk_amount, k); }
+    w.sl_min = dist(ls.sl_min); w.sl_max = dist(ls.sl_max); w.tp_on = !!(ls.tp_on === true || ls.tp_on === 'true' || +ls.tp_on === 1); w.tp_mode = ls.tp_mode === 'pips' ? 'pips' : 'rr'; w.tp_value = w.tp_mode === 'pips' ? dist(ls.tp_value) : +ls.tp_value || 0;
+    w.be_offset_mode = ls.be_offset_mode === 'rr' ? 'rr' : 'pips'; w.be_offset = w.be_offset_mode === 'pips' ? dist(ls.be_offset) : +ls.be_offset || 0;
+    w.ts_unit = ls.ts_unit === 'pips' ? 'pips' : 'rr'; w.ts = String(ls.ts || '').split('/').filter(Boolean).map(function (v) { return (w.ts_unit === 'pips' ? dist(v) : +v).toFixed(2); }).join('/');
+    w.partials = String(ls.partials || ''); w.exec_key = String(ls.exec_key || ''); return w; }
+  function flKV(w) { var f = function (v) { return (+v || 0).toFixed(2); }, a = [];
+    if (w.risk_mode) { a.push('rm=' + w.risk_mode); if (w.risk_percent != null) a.push('rp=' + f(w.risk_percent)); if (w.risk_amount != null) a.push('ra=' + f(w.risk_amount)); if (w.fixed_lot != null) a.push('fl=' + f(w.fixed_lot)); }
+    a.push('mn=' + f(w.sl_min), 'mx=' + f(w.sl_max), 'tpo=' + (w.tp_on ? 1 : 0), 'tpm=' + w.tp_mode, 'tpv=' + f(w.tp_value), 'beo=' + f(w.be_offset), 'bem=' + w.be_offset_mode, 'tsu=' + w.ts_unit, 'ts=' + w.ts, 'pc=' + w.partials);
+    if (/^[A-Z0-9]$/.test(w.exec_key)) a.push('key=' + w.exec_key.charCodeAt(0)); return a.join(';'); }
+  function flHas(st, w) { return Object.keys(w).every(function (k) { var a = st[k], b = w[k]; if (k === 'exec_key') return true; if (k === 'tp_on') return !!(a === true || a === 'true' || +a === 1) === b; if (k === 'ts' || k === 'partials') return String(a || '').split('/').map(Number).join() === String(b).split('/').map(Number).join();
+    return typeof b === 'number' ? Math.abs((+a || 0) - b) < 0.011 : String(a) === String(b); }); }
+  // the member's own rules (never the firm's), an amount at the account's size
+  function flRules(la, na, k) { var a = la.riskRules || {}, w = {};
+    [['maxLoss'], ['maxRisk'], ['beThreshold']].forEach(function (g) { var p = g[0], pc = +a[p + 'Pct'] || 0, am = +a[p + 'Amount'] || 0, amt = a[p + 'Mode'] === 'amount' || (!(pc > 0) && am > 0);
+      if (amt ? !(am > 0 && k != null) : !(pc > 0)) return; w[p + 'Mode'] = amt ? 'amount' : 'pct'; if (amt) w[p + 'Amount'] = flAmt(am, k); else w[p + 'Pct'] = pc; });
+    if (parseInt(a.maxTrades, 10) > 0) w.maxTrades = parseInt(a.maxTrades, 10); if (a.closeElsewhere === false) w.closeElsewhere = false; return w; }
+  function flOpen(lg) { try { return window.__stLive.openOn(lg); } catch (e) { return false; } }
+  function flPlan(lead, lg) { var la = flAccOf(lead), na = flAccOf(lg), L = FL.sets[lead] || {}, N = FL.sets[lg] || {}; if (!la || !na) return null; var k = flK(la, na);
+    return { la: la, na: na, k: k, rules: flRules(la, na, k), charts: Object.keys(N).filter(function (c) { return L[c]; }).sort().map(function (c) { return { c: c, raw: N[c].raw, w: flWant(L[c].st, N[c].st, k), unit: N[c].st.unit }; }), later: Object.keys(L).some(function (c) { return !N[c]; }) }; }
+  function flLine(x, acc) { var w = x.w, u = ' ' + (function () { try { return window.__stDU.lbl(x.unit || 'pips', 's'); } catch (e) { return 'pips'; } })(), o = [];
+    if (w.risk_mode) o.push(T('risk ', 'riesgo ') + (w.risk_mode === 'percent' ? flNum(w.risk_percent) + '%' : w.risk_mode === 'lots' ? flNum(w.fixed_lot) + T(' lots', ' lotes') : money(w.risk_amount, acc)));
+    o.push('stop ' + flNum(w.sl_min) + T(' to ', ' a ') + flNum(w.sl_max) + u, w.tp_on ? T('target ', 'objetivo ') + flNum(w.tp_value) + (w.tp_mode === 'pips' ? u : 'R') : T('no target', 'sin objetivo'));
+    if (w.ts) o.push(T('trailing steps ', 'pasos del trailing ') + w.ts.split('/').length); if (w.partials) o.push(T('partial closes ', 'cierres parciales ') + w.partials.split('/').join('%, ') + '%'); return o.join(' · '); }
+  function flRulesTxt(r, acc) { var o = [], v = function (p) { return r[p + 'Mode'] === 'amount' ? money(r[p + 'Amount'], acc) : flNum(r[p + 'Pct']) + '%'; };
+    if (r.maxTrades) o.push(r.maxTrades + (r.maxTrades === 1 ? T(' trade a day', ' operación al día') : T(' trades a day', ' operaciones al día'))); if (r.maxLossMode) o.push(T('daily loss ', 'pérdida diaria ') + v('maxLoss')); if (r.maxRiskMode) o.push(T('risk a trade ', 'riesgo por operación ') + v('maxRisk'));
+    if (r.beThresholdMode) o.push(T('break-even counts up to ', 'break-even cuenta hasta ') + v('beThreshold')); return o.join(' · '); }
+  // one chart: sent, then seen in the settings its EA reports back
+  function flSend(lg, x) { if (flOpen(lg)) return Promise.resolve({ ok: false, why: 'open' }); var t0 = Date.now();
+    return window.__stTM.acct({ login: lg, sym: x.raw, a: 'cfg', cp: flKV(x.w) }).then(function (r) { if (!r || !r.ok) return { ok: false, why: (r && r.why) || '' };
+      return new Promise(function (res) { (function look() { var s = (FL.sets[lg] || {})[x.c]; if (s && s.at >= t0 && flHas(s.st, x.w)) return res({ ok: true }); if (Date.now() - t0 > 8000) return res({ ok: false, why: 'timeout' }); setTimeout(look, 150); })(); }); }, function () { return { ok: false, why: '' }; }); }
+  function flWhy(w) { if (w === 'open') return T('it has a trade open: try again once it is closed', 'tiene una operación abierta: prueba otra vez cuando se cierre'); try { return window.__stTM.whyTxt(w) || T('no answer from MT5', 'sin respuesta de MT5'); } catch (e) { return T('no answer from MT5', 'sin respuesta de MT5'); } }
+  function flApply(lead, lg) { var P = flPlan(lead, lg); if (!P) return Promise.resolve(null); var rr = P.na.riskRules || (P.na.riskRules = {}); Object.keys(P.rules).forEach(function (k) { rr[k] = P.rules[k]; });
+    var d = D(); if (!d.fromLead || typeof d.fromLead !== 'object') d.fromLead = {}; var rec = d.fromLead[lg] = { lead: lead, at: Date.now(), done: [] }; try { saveData(); } catch (e) {} try { window.__stRules.changed(P.na); } catch (e) {}
+    FL.busy = true; return Promise.all(P.charts.map(function (x) { return flSend(lg, x).then(function (r) { x.r = r; if (r.ok) rec.done.push(x.c); }); })).then(function () { FL.busy = false; try { saveData(); } catch (e) {} redraw(); return P; }); }
+  function flClose() { if (!FL.bg) return; document.removeEventListener('keydown', flKey, true); FL.bg.remove(); FL.bg = null; }
+  function flKey(e) { if (e.key === 'Escape') { e.stopPropagation(); flAnswer(FL.lg); flClose(); } }
+  function flAnswer(lg) { var d = D(); if (!d.leadAsk || typeof d.leadAsk !== 'object') d.leadAsk = {}; d.leadAsk[lg] = 1; try { saveData(); } catch (e) {} }
+  function flShow(lead, lg, P, done) { flClose(); FL.lg = lg; P = P || flPlan(lead, lg); if (!P) return; var ln = '<b>' + esc(P.la.name) + '</b>', nn = '<b>' + esc(P.na.name) + '</b>', rt = flRulesTxt(P.rules, P.na), bad = done && P.charts.some(function (x) { return x.r && !x.r.ok; });
+    var rows = P.charts.map(function (x) { return '<div class="fl-r' + (done ? (x.r && x.r.ok ? ' ok' : ' no') : '') + '"><b>' + esc(x.raw) + '</b><span>' + esc(done && x.r && !x.r.ok ? T('Not set: ', 'Sin poner: ') + flWhy(x.r.why) : flLine(x, P.na)) + '</span></div>'; }).join('') + (rt ? '<div class="fl-r' + (done ? ' ok' : '') + '"><b>' + T('Your rules', 'Tus reglas') + '</b><span>' + esc(rt) + '</span></div>' : '');
+    var note = []; if (!done && P.k != null && P.k !== 1) note.push(T('Amounts follow the size of the account: the same share as on your Lead.', 'Los importes siguen el tamaño de la cuenta: la misma parte que en tu Líder.')); if (P.k == null) note.push(T('Its size is not known yet, so amounts of money stay as they are.', 'Aún no se conoce su tamaño, así que los importes se quedan como están.'));
+    if (P.later) note.push(T('Charts you open on it in the next 7 days get your Lead’s settings too.', 'Los gráficos que abras en ella en los próximos 7 días también reciben los ajustes de tu Líder.')); if (!done) note.push(T('Your prop firm’s own limits are not changed.', 'Los límites de tu prop firm no cambian.')); if (roleOf(lg) !== 'follow') note.push(T('This copies settings, not trades. To copy trades, set its Trade copier to Follow.', 'Esto copia ajustes, no operaciones. Para copiar operaciones, pon su Copiador en Seguidor.'));
+    var bg = FL.bg = document.createElement('div'); bg.className = 'modal-bg show'; bg.id = 'fl-bg'; bg.style.zIndex = '130';
+    bg.innerHTML = '<div class="modal mdl-new mt5c-ask fl" role="dialog" aria-modal="true" aria-labelledby="fl-h" style="max-width:520px;"><div class="modal-header"><div class="modal-title" id="fl-h">' + (done ? (bad ? T('Some of it is not set yet', 'Falta una parte') : T('Set up like your Lead', 'Configurada como tu Líder')) : T('Same settings as your Lead?', '¿Los mismos ajustes que tu Líder?')) + '</div></div>'
+      + '<p class="mt5c-ask-sub">' + (done ? T(nn + ' now has the settings of ' + ln + '.', nn + ' ya tiene los ajustes de ' + ln + '.') : T(nn + ' can start with the settings of ' + ln + ':', nn + ' puede empezar con los ajustes de ' + ln + ':')) + '</p><div class="fl-l">' + rows + '</div>' + note.map(function (n) { return '<p class="mt5c-ask-hint">' + esc(n) + '</p>'; }).join('')
+      + '<div class="modal-actions">' + (done && !bad ? '<button type="button" class="settings-btn sacc-add-btn" data-fl="close">' + T('Close', 'Cerrar') + '</button>' : '<button type="button" class="settings-btn" data-fl="no">' + (done ? T('Close', 'Cerrar') : T('Not now', 'Ahora no')) + '</button><button type="button" class="settings-btn sacc-add-btn" data-fl="yes">' + (done ? T('Try again', 'Probar otra vez') : T('Copy settings', 'Copiar ajustes')) + '</button>') + '</div></div>';
+    bg.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('[data-fl]'); if (!b || FL.busy) return; flAnswer(lg); if (b.getAttribute('data-fl') !== 'yes') { flClose(); return; }
+      b.disabled = true; b.textContent = T('Setting it up…', 'Configurando…'); flApply(lead, lg).then(function (Q) { if (Q && FL.bg) flShow(lead, lg, Q, true); }); });
+    document.addEventListener('keydown', flKey, true); document.body.appendChild(bg); }
+  function flReady(lg) { var N = FL.sets[lg], a = flAccOf(lg); return !!(N && Object.keys(N).length && a && a.status === 'active' && !a.separate && eaRows(lg).length && flSize(a) > 0); }
+  function flTick() { try {
+    if (window.__MV || mentorV() || (window.__stIsDetachedWindow && window.__stIsDetachedWindow()) || !window.__stJournalPulled || !(window.__stEA.ready && window.__stEA.ready())) return;
+    var d = D(), now = Date.now(), map = d.mt5LoginMap || {}; if (!d.accounts) return;
+    if (!d.leadAsk || typeof d.leadAsk !== 'object') { d.leadAsk = {}; Object.keys(map).forEach(function (lg) { d.leadAsk[lg] = 1; }); try { saveData(); } catch (e) {} return; }   // the accounts already here are never asked about
+    Object.keys(map).forEach(function (lg) { if (!d.leadAsk[lg]) { d.leadAsk[lg] = now; try { saveData(); } catch (e) {} } });
+    // a chart opened later on an account that was set up like the Lead
+    Object.keys(d.fromLead || {}).forEach(function (lg) { var r = d.fromLead[lg]; if (FL.busy || FL.bg || !r || now - r.at > 7 * 864e5 || !map[lg] || roleOf(r.lead) !== 'lead' || flOpen(lg)) return; var P = flPlan(r.lead, lg); if (!P) return;
+      P.charts.filter(function (x) { return r.done.indexOf(x.c) < 0; }).slice(0, 1).forEach(function (x) { if (now - ((FL.tried || {})[lg + x.c] || 0) < 60000) return; (FL.tried = FL.tried || {})[lg + x.c] = now; flSend(lg, x).then(function (q) { if (q.ok) { r.done.push(x.c); try { saveData(); } catch (e) {} } }); }); });
+    if (FL.bg) return; var ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+    if (Array.prototype.some.call(document.querySelectorAll('.modal-bg.show:not(#settings-modal-bg), .st-tour-ov'), function (e) { return getComputedStyle(e).display !== 'none'; })) return;
+    Object.keys(map).some(function (lg) { var at = d.leadAsk[lg]; if (!(at > 1) || now - at > 2 * 864e5 || !flReady(lg) || roleOf(lg) === 'lead') return false; var L = flLead(lg); if (!L || !FL.sets[L]) return false; var P = flPlan(L, lg); if (!P || !P.charts.length) return false; flShow(L, lg, P); return true; });
+  } catch (e) {} }
+  function mentorV() { try { return !!new URLSearchParams(location.search).get('mv'); } catch (e) { return false; } }
+  FL.iv = setInterval(flTick, 3000);
+  window.__stFromLead = { set: flSet, _tick: flTick, _plan: flPlan, _kv: flKV, _sets: function () { return FL.sets; }, _clear: function () { flClose(); FL.sets = {}; FL.tried = {}; } };
+  document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('[data-sacc-fromlead]'); if (!b) return; var lg = b.getAttribute('data-sacc-fromlead'), L = flLead(lg); if (!L) return;
+    if (!(FL.sets[lg] && FL.sets[L])) { try { window.__stLiveLine._send('who'); } catch (er) {} b.disabled = true; b.textContent = T('Asking MT5…', 'Preguntando a MT5…'); setTimeout(function () { if (FL.sets[lg] && FL.sets[L]) flShow(L, lg); else { try { showToast(T('MT5 has not answered yet. Try again in a moment.', 'MT5 aún no ha respondido. Prueba en un momento.'), { duration: 6000 }); } catch (er) {} } redraw(); }, 2500); return; }
+    flShow(L, lg); });
   window.__stAccAddCloud = function () {   // Session Bias' Connect MT5 card and the tour: Settings -> Accounts, + Add account open at the cloud form
     openSettings(); var w = document.getElementById('sacc-add-wrap'); if (w) w.hidden = false; heads();
     setTimeout(function () { try { var i = document.querySelector('[data-sacc-af="login"]'); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } } catch (e) {} }, 120);
