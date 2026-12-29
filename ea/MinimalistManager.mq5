@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Minimalist Manager"
 #property link      "https://www.mql5.com"
-#property version   "9.27"
+#property version   "9.28"
 #property description "Minimalist manual trade manager: risk-based lot sizing,"
 #property description "hover-to-set stop with min/max clamp, single take-profit,"
 #property description "and a draggable break-even line. Discretionary tool -"
@@ -266,6 +266,7 @@ int  g_panelH = 24;
 // above it. (OBJPROP_ZORDER does not do this: the MQL5 reference defines it as priority for
 // receiving CHARTEVENT_CLICK, nothing else.)
 bool g_panelRelayer = false;
+int  g_ruDayTrades = 0;    // v9.28: the account's max trades a day, all symbols together, from Session Terminal ("dn"); 0 = none
 int  g_maxTradesDay = 0;   // runtime daily-trade cap (from InpMaxTradesDay, editable on panel)
 bool   g_scaleLock    = false;   // chart scale lock on/off (off by default; forex-style padding)
 double g_scalePadPips = 50.0;    // pips of air added above and below the visible price range
@@ -1255,6 +1256,10 @@ int CountTradesSince(datetime dayStart,string sym="")
    return cnt;
   }
 
+// v9.28 (Nestor, 29 Dec 2026: "i already set my max trades per day in settings accounts, why did i have to change it here"): the account's
+// Max trades per day, set once in Session Terminal ("dn"), counts every symbol together and stops new entries by itself (RuleRefuse). While
+// it is there this chart's own Max trades box is not used; without it the box works as it always did.
+int  DayCapSym(){ return (g_ruDayTrades>0) ? 0 : g_maxTradesDay; }
 void RefreshDayCount()
   {
    g_dayStartSrv = UserDayStartServer();
@@ -1263,7 +1268,7 @@ void RefreshDayCount()
 
 bool DayLimitReached()
   {
-   if(g_maxTradesDay<=0) return false;
+   if(DayCapSym()<=0) return false;
    if(UserDayStartServer()!=g_dayStartSrv) RefreshDayCount();
    return (g_tradesToday>=g_maxTradesDay);
   }
@@ -1290,6 +1295,7 @@ uint   g_ruFileChk=0;
 double g_ruDayFromHi=0, g_ruDayHi=0; uint g_ruHiFlushMs=0;
 double g_ruDayLoss=0, g_ruSesLoss=0, g_ruSesLossR=0, g_ruOpenRisk=0, g_ruOpenRiskR=0;
 int    g_ruSesTrades=0, g_ruGapMin=0, g_ruLonOff=0;
+int    g_ruDayCnt=0, g_ruDayCntWas=-1, g_ruDayCapWas=-1; long g_ruDayUntil=0;   // v9.28: entries today on the account, and when its next day starts (UTC)
 string g_ruSyms="";           // "/EURUSD/XAUUSD/" - "" = any symbol
 bool   g_ruCloseElse=true;
 long   g_ruBreakUntil=0, g_ruBreakSet=0;   // UTC
@@ -1337,7 +1343,7 @@ int RuHHMM(string v,int def)
 string RuSesName(int j){ return (j==0) ? "Asia" : ((j==1) ? "London" : ((j==2) ? "New York" : "the next session")); }
 void RulesParse(string raw)
   {
-   g_ruRaw=raw; g_ruDayFromHi=0; g_ruDayLoss=0; g_ruSesLoss=0; g_ruSesLossR=0; g_ruOpenRisk=0; g_ruOpenRiskR=0; g_ruSesTrades=0; g_ruGapMin=0;
+   g_ruRaw=raw; g_ruDayFromHi=0; g_ruDayLoss=0; g_ruSesLoss=0; g_ruSesLossR=0; g_ruOpenRisk=0; g_ruOpenRiskR=0; g_ruSesTrades=0; g_ruGapMin=0; g_ruDayTrades=0;
    g_ruSyms=""; g_ruCloseElse=true; g_ruBreakUntil=0; g_ruBreakSet=0; g_ruLonOff=0; g_ruHasSes=false; g_ruDz=0; g_ruHasDz=false; g_ruDzSrv=false; g_ruDzName="";
    g_ruOpen[0]=0; g_ruOpen[1]=480; g_ruOpen[2]=780;
    string kv[]; int n=StringSplit(raw,';',kv);
@@ -1349,6 +1355,7 @@ void RulesParse(string raw)
       else if(k=="dlh") g_ruDayFromHi=MathMax(0.0,d);
       else if(k=="sl") g_ruSesLoss=MathMax(0.0,d);
       else if(k=="slr") g_ruSesLossR=MathMax(0.0,d);
+      else if(k=="dn") g_ruDayTrades=(int)MathMax(0.0,d);
       else if(k=="sn") g_ruSesTrades=(int)MathMax(0.0,d);
       else if(k=="gp") g_ruGapMin=(int)MathMax(0.0,d);
       else if(k=="or") g_ruOpenRisk=MathMax(0.0,d);
@@ -1416,7 +1423,7 @@ void RulesEval(bool force)
    if(!force && g_ruEvalMs!=0 && nowMs-g_ruEvalMs<1000) return;
    g_ruEvalMs=nowMs;
    g_ruLk=0; g_ruLkUntil=0; g_ruLkStart=0;
-   if(StringLen(g_ruRaw)==0){ g_ruDpl=0; g_ruSpl=0; g_ruSn=0; g_ruOrk=0; g_ruLastEntry=0; g_ruSeg=-1; g_ruSegN=-1; g_ruSegNext=0; return; }
+   if(StringLen(g_ruRaw)==0){ g_ruDayCnt=0; g_ruDayUntil=0; g_ruDpl=0; g_ruSpl=0; g_ruSn=0; g_ruOrk=0; g_ruLastEntry=0; g_ruSeg=-1; g_ruSegN=-1; g_ruSegNext=0; return; }
    long off=BrokerOff(), nowUtc=(long)TimeGMT(), dayUtc;
    if(g_ruDzSrv){ long srv=nowUtc+off; dayUtc=srv-(srv%86400)-off; }                                         // the server's midnight
    else if(g_ruHasDz) dayUtc=RuZoneDayStart(nowUtc);                                                      // midnight where the account's day resets
@@ -1443,6 +1450,9 @@ void RulesEval(bool force)
    long fromSrv=(long)dayStart;
    if(segStart>0 && segStart+off<fromSrv) fromSrv=segStart+off;
    if(nowUtc+off-86400<fromSrv) fromSrv=nowUtc+off-86400;
+   long tradeDay=(long)UserDayStartServer(); g_ruDayUntil=tradeDay-off+86400;    // v9.28: the trades' day is the one the Max trades box always used
+   if(tradeDay<fromSrv) fromSrv=tradeDay;
+   ulong ords[]; int dn=0;
    double dpl=0, spl=0; int sn=0; long lastIn=0, lastDeal=0;
    if(HistorySelect((datetime)fromSrv,(datetime)(nowUtc+off+3600)))
      {
@@ -1458,9 +1468,15 @@ void RulesEval(bool force)
          if(tsrv>=(long)dayStart) dpl+=net;
          if(segStart>0 && tutc>=segStart){ spl+=net; if(isIn) sn++; }
          if(isIn && tutc>lastIn) lastIn=tutc;
+         if(isIn && tsrv>=tradeDay)                                               // v9.28: one order filled in parts is one trade
+           {
+            ulong o=(ulong)HistoryDealGetInteger(tk,DEAL_ORDER); bool had=false;
+            for(int j=0;j<dn && !had;j++) if(o>0 && ords[j]==o) had=true;
+            if(!had){ ArrayResize(ords,dn+1,32); ords[dn++]=o; }
+           }
         }
      }
-   g_ruDpl=dpl; g_ruSpl=spl; g_ruSn=sn; g_ruLastEntry=lastIn;
+   g_ruDpl=dpl; g_ruSpl=spl; g_ruSn=sn; g_ruLastEntry=lastIn; g_ruDayCnt=dn;
    double ork=0, flt=0; for(int i=PositionsTotal()-1;i>=0;i--){ ulong p=PositionGetTicket(i); if(p>0){ ork+=RuPosRisk(p); flt+=PositionGetDouble(POSITION_PROFIT)+PositionGetDouble(POSITION_SWAP); } }
    g_ruOrk=ork;
    // v9.24: the day's high, as the day's result with open trades (so a deposit or a payout doesn't move it). Kept in a GlobalVariable: every chart shares it and a restart
@@ -1509,6 +1525,9 @@ void RulesEval(bool force)
   }
 // an order the account's rules do not allow: true, with the code for the app and the words for the chart. copy: a Follow
 // account's copy of its Lead's trade - only the locks and the symbols apply (the Lead's own rules timed and sized it).
+string RuTrades(int n){ return IntegerToString(n)+((n==1) ? " trade" : " trades"); }
+bool RuDayFull(){ return (g_ruDayTrades>0 && g_ruDayCnt>=g_ruDayTrades); }
+int  RuWaiting(){ int n=0; for(int i=OrdersTotal()-1;i>=0;i--){ ulong tk=OrderGetTicket(i); if(tk>0 && OrderGetInteger(ORDER_TYPE)>=ORDER_TYPE_BUY_LIMIT) n++; } return n; }
 bool RuleRefuse(string sym,double riskMoney,bool copy,string &code,string &text)
   {
    code=""; text="";
@@ -1523,6 +1542,17 @@ bool RuleRefuse(string sym,double riskMoney,bool copy,string &code,string &text)
       else if(g_ruLk==2) text=RuSesName(g_ruSeg)+" session limit reached. Trading opens again when "+RuSesName(g_ruSegN)+" opens.";
       else text="You are on a break. Trading opens again when it ends.";
       return true;
+     }
+   if(g_ruDayTrades>0)                                                          // v9.28: the account's max trades a day; an order still waiting holds its place
+     {
+      int wait=(copy || RuDayFull()) ? 0 : RuWaiting();                         // a copy: only what was traded (the Lead's waiting order may be this very one)
+      if(g_ruDayCnt+wait>=g_ruDayTrades)
+        {
+         code="rule:"+(wait>0?"cntw":"cnt")+":"+IntegerToString(g_ruDayUntil)+":"+IntegerToString(g_ruDayTrades);
+         text=(wait>0) ? "Daily limit of "+RuTrades(g_ruDayTrades)+": a waiting order holds the last place. Cancel it to place another."
+                       : "Daily limit reached ("+RuTrades(g_ruDayTrades)+"). New trades open again at your next day.";
+         return true;
+        }
      }
    if(StringLen(g_ruSyms)>0)
      {
@@ -1610,13 +1640,22 @@ void RulesTick()
       if(g_ruCloseElse && RuCloser()) RuCancelPending();
      }
    g_ruLkWas=g_ruLk;
+   if(g_ruDayTrades!=g_ruDayCapWas || g_ruDayCnt!=g_ruDayCntWas)                // v9.28: said once when the last one is used; the panel's box follows
+     {
+      if(RuDayFull() && g_ruDayCntWas>=0 && g_ruDayCnt>g_ruDayCntWas) Flash("Daily limit reached ("+RuTrades(g_ruDayTrades)+"). New trades open again at your next day.");
+      if(RuDayFull() && g_execMode){ g_execMode=false; HideExecutionLines(); }
+      bool first=(g_ruDayCapWas<0 && g_ruDayTrades==0);
+      if(g_ruDayTrades>0 && RuCloser()) Print("Session Terminal rules: ",g_ruDayCnt," of ",g_ruDayTrades," trades today, every symbol together");
+      g_ruDayCapWas=g_ruDayTrades; g_ruDayCntWas=g_ruDayCnt;
+      if(!first) BuildPanel();
+     }
    if(g_ruLk>0 && g_ruCloseElse) RuCloseElsewhere();
   }
 // for the app ("set"): the rules in force here and what they say now
 string RulesStateJson()
   {
-   return StringFormat(",\"rr\":\"%s\",\"ru\":\"%d|%I64d|%I64d|%s|%s|%d|%I64d|%s|%I64d|%d|%d|%I64d|%s\"",g_ruRaw,g_ruLk,g_ruLkUntil,g_ruLkStart,
-                       DoubleToString(g_ruDpl,2),DoubleToString(g_ruSpl,2),g_ruSn,g_ruLastEntry,DoubleToString(g_ruOrk,2),g_ruNextDay,g_ruSeg,g_ruSegN,g_ruSegNext,DoubleToString(g_ruDayHi,2));
+   return StringFormat(",\"rr\":\"%s\",\"ru\":\"%d|%I64d|%I64d|%s|%s|%d|%I64d|%s|%I64d|%d|%d|%I64d|%s|%d|%I64d\"",g_ruRaw,g_ruLk,g_ruLkUntil,g_ruLkStart,
+                       DoubleToString(g_ruDpl,2),DoubleToString(g_ruSpl,2),g_ruSn,g_ruLastEntry,DoubleToString(g_ruOrk,2),g_ruNextDay,g_ruSeg,g_ruSegN,g_ruSegNext,DoubleToString(g_ruDayHi,2),g_ruDayCnt,g_ruDayUntil);
   }
 
 void PlaceTrade()
@@ -2071,7 +2110,7 @@ void RiskOffHalf()
 // the order type before turning it on). No g_active guard here.
 void SwitchOrderKind(){ g_orderKind=(ENUM_ORDER_KIND)(((int)g_orderKind+1)%3); if(g_execMode) ShowExecutionLines(); BuildPanel(); }
 void CycleRiskMode(){ g_riskMode=(ENUM_RISK_MODE)(((int)g_riskMode+1)%3); BuildPanel(); }
-void ToggleExecMode(){ if(!g_active) return; if(g_aside){ Flash(AsideMsg()); return; } if(!g_execMode && g_copyRole==CR_FOLLOW){ Warn("Follow account: execution mode stays off - trade on the Lead."); return; } if(!g_execMode && DayLimitReached()){ Flash(_Symbol+" daily limit reached ("+IntegerToString(g_maxTradesDay)+((g_maxTradesDay==1) ? " trade" : " trades")+"). Execution stays off until your next day."); Warn(_Symbol+" daily trade limit reached - execution disabled."); return; } g_execMode=!g_execMode; if(g_execMode) ShowExecutionLines(); else HideExecutionLines(); BuildPanel(); }
+void ToggleExecMode(){ if(!g_active) return; if(g_aside){ Flash(AsideMsg()); return; } if(!g_execMode && g_copyRole==CR_FOLLOW){ Warn("Follow account: execution mode stays off - trade on the Lead."); return; } if(!g_execMode && DayLimitReached()){ Flash(_Symbol+" daily limit reached ("+IntegerToString(g_maxTradesDay)+((g_maxTradesDay==1) ? " trade" : " trades")+"). Execution stays off until your next day."); Warn(_Symbol+" daily trade limit reached - execution disabled."); return; } if(!g_execMode){ RulesLoad(false); RulesEval(true); if(RuDayFull()){ Warn("Daily limit reached ("+RuTrades(g_ruDayTrades)+") - execution opens again at your next day."); return; } } g_execMode=!g_execMode; if(g_execMode) ShowExecutionLines(); else HideExecutionLines(); BuildPanel(); }
 
 //==================================================================
 //  TRAILING STOPS
@@ -3285,16 +3324,18 @@ void BuildPanel()
    mkLabel(PP+"ST_DL",labelX,cy+7,"DAILY LIMIT",COL_PANEL_SECT,8);
    ry=cy+23;
    mkLabel (PP+"L_DL",labelX,ry+6,"Max trades",COL_PANEL_LBL,8);
-   ObjectSetString(0,PP+"L_DL",OBJPROP_TOOLTIP,"Max trades a day on "+_Symbol+". Each chart counts its own symbol, so another symbol's trades don't use these up. 0 = no limit.");
+   ObjectSetString(0,PP+"L_DL",OBJPROP_TOOLTIP,(g_ruDayTrades>0) ? "Trades today on this account, every symbol together, and the most you allow. Change it in Session Terminal: Settings, Accounts." : "Max trades a day on "+_Symbol+". Each chart counts its own symbol, so another symbol's trades don't use these up. 0 = no limit.");
    {
-      bool _dmax =(g_maxTradesDay>0 && g_tradesToday>=g_maxTradesDay);   // reached
-      bool _dlock=(g_maxTradesDay>0 && g_tradesToday>=1);                // frozen after first trade
-      string _dtext=_dlock ? (IntegerToString(g_tradesToday)+" : "+IntegerToString(g_maxTradesDay)) : IntegerToString(g_maxTradesDay);
+      bool _acc  =(g_ruDayTrades>0);                                      // v9.28: the account's own, set in Session Terminal
+      int  _cap  =_acc ? g_ruDayTrades : g_maxTradesDay, _cnt=_acc ? g_ruDayCnt : g_tradesToday;
+      bool _dmax =(_cap>0 && _cnt>=_cap);                                 // reached
+      bool _dlock=_acc || (_cap>0 && _cnt>=1);                            // frozen after first trade
+      string _dtext=_dlock ? (IntegerToString(_cnt)+" : "+IntegerToString(_cap)) : IntegerToString(_cap);
       mkEdit(PP+"MAXTRD",box1,ry+2,BW,CH,_dtext);
       // Set both ways round: without the delete-all, a property left unset simply keeps
       // whatever it was on the previous build.
       ObjectSetInteger(0,PP+"MAXTRD",OBJPROP_READONLY,_dlock);
-      ObjectSetString(0,PP+"MAXTRD",OBJPROP_TOOLTIP,"Max trades a day on "+_Symbol+" (0 = no limit). Locks after the first "+_Symbol+" trade of the day.");
+      ObjectSetString(0,PP+"MAXTRD",OBJPROP_TOOLTIP,_acc ? "Set in Session Terminal: Settings, Accounts. Every symbol on this account counts." : "Max trades a day on "+_Symbol+" (0 = no limit). Locks after the first "+_Symbol+" trade of the day.");
       ObjectSetInteger(0,PP+"MAXTRD",OBJPROP_COLOR,_dmax?COL_PANEL_WARN:COL_PANEL_NUMX);
    }
    ry+=ROWH;
@@ -3490,7 +3531,7 @@ void HandleEndEdit(string s)
          return;
         }
    if(s==PP+"SCPAD"){ g_scalePadPips=ReadEdit(s); if(g_scaleLock){ ChartSetInteger(0,CHART_SCALEFIX,false); ApplyScaleLock(); } SaveState(); return; }
-   if(s==PP+"MAXTRD"){ RefreshDayCount(); if(g_tradesToday>=1){ Warn("Max trades is locked after your first "+_Symbol+" trade today - unlocks next day."); BuildPanel(); return; } g_maxTradesDay=(int)ReadEdit(s); if(g_maxTradesDay<0) g_maxTradesDay=0; RefreshDayCount(); SaveState(); BuildPanel(); return; }
+   if(s==PP+"MAXTRD"){ if(g_ruDayTrades>0){ Warn("Max trades is set in Session Terminal: Settings, Accounts."); BuildPanel(); return; } RefreshDayCount(); if(g_tradesToday>=1){ Warn("Max trades is locked after your first "+_Symbol+" trade today - unlocks next day."); BuildPanel(); return; } g_maxTradesDay=(int)ReadEdit(s); if(g_maxTradesDay<0) g_maxTradesDay=0; RefreshDayCount(); SaveState(); BuildPanel(); return; }
    for(int i=0;i<6;i++)
      {
       if(s==PP+"TPVAL"+IntegerToString(i)){ g_tpVal[i]=ReadEdit(s); SaveState(); return; }
@@ -4202,7 +4243,7 @@ void LiveSettingsTick()
    // never counted as a change (the server ignores it when comparing).
    double riskNow=(g_riskMode==RISK_PERCENT) ? CurrentBalance()*g_riskPercent/100.0
                  : ((g_riskMode==RISK_AMOUNT) ? g_riskAmount : 0.0);
-   LiveEnqueue(StringFormat("{\"event\":\"settings\",\"token\":\"%s\",\"login\":\"%I64d\",\"symbol\":\"%s\",\"ea_version\":\"9.27\",\"settings\":{%s,\"risk_money\":%s,\"trades_today\":%d,\"currency\":\"%s\",\"cloud\":%s,\"company\":\"%s\",\"server\":\"%s\",\"start_bal\":%s,\"bal\":%s,\"dep_total\":%s}}",
+   LiveEnqueue(StringFormat("{\"event\":\"settings\",\"token\":\"%s\",\"login\":\"%I64d\",\"symbol\":\"%s\",\"ea_version\":\"9.28\",\"settings\":{%s,\"risk_money\":%s,\"trades_today\":%d,\"currency\":\"%s\",\"cloud\":%s,\"company\":\"%s\",\"server\":\"%s\",\"start_bal\":%s,\"bal\":%s,\"dep_total\":%s}}",
                             g_syncTokenEff,AccountInfoInteger(ACCOUNT_LOGIN),_Symbol,body,DoubleToString(riskNow,2),g_tradesToday,AccountInfoString(ACCOUNT_CURRENCY),g_inCloud?"true":"false",
                             JsonSafe(AccountInfoString(ACCOUNT_COMPANY)),JsonSafe(AccountInfoString(ACCOUNT_SERVER)),DoubleToString(CpFirstDeposit(),2),   // v9.12: the Accounts tab's "Read from MT5" line
                             DoubleToString(g_setBal,2),DoubleToString(CpDepositsTotal(),2)));   // v9.23: a connected account's balance is MT5's own (ACCOUNT_BALANCE, never the risk override), and its top-ups
@@ -4598,7 +4639,7 @@ void LwOpen()
 // v9.06: MT5's Algo Trading button (and this EA's own "Allow Algo Trading") - off, no order can be placed, from here or from the app
 bool AlgoOn(){ return TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)!=0 && MQLInfoInteger(MQL_TRADE_ALLOWED)!=0; }
 int  g_lwAl=-1;                       // v9.06: Algo Trading as last told to the app
-string LwHi(){ return StringFormat("{\"v\":\"9.27\",\"sym\":\"%s\",\"dg\":%d,\"lg\":%I64d,\"tm\":%d,\"rl\":%d,\"al\":%d,\"mb\":%d,\"vp\":%d,\"cl\":%d}",_Symbol,_Digits,AccountInfoInteger(ACCOUNT_LOGIN),AppTradeOn()?1:0,g_lwRelay?1:0,AlgoOn()?1:0,TerminalInfoInteger(TERMINAL_MAXBARS),g_onVps?1:0,g_inCloud?1:0); }   // al: Algo Trading on (9.06); vp: on the MT5 VPS (9.08)
+string LwHi(){ return StringFormat("{\"v\":\"9.28\",\"sym\":\"%s\",\"dg\":%d,\"lg\":%I64d,\"tm\":%d,\"rl\":%d,\"al\":%d,\"mb\":%d,\"vp\":%d,\"cl\":%d}",_Symbol,_Digits,AccountInfoInteger(ACCOUNT_LOGIN),AppTradeOn()?1:0,g_lwRelay?1:0,AlgoOn()?1:0,TerminalInfoInteger(TERMINAL_MAXBARS),g_onVps?1:0,g_inCloud?1:0); }   // al: Algo Trading on (9.06); vp: on the MT5 VPS (9.08)
 // v9.06 (Nestor, 19 Oct 2026: "whatever messages appear in MT5 i need to also see them in the app"): every message this EA writes on its
 // chart (Flash) goes to Session Terminal too, which shows it on Live Charts. Only while the line is up; nothing is queued.
 void LwMsg(string m)
@@ -8140,6 +8181,7 @@ void CpFollowOne(int m,const CpItem &it)
 string g_clSym[]; ulong g_clAt[]; bool g_clHit[];
 int CpMaxTradesFor(string fsym)
   {
+   if(g_ruDayTrades>0) return 0;                       // v9.28: the account's own limit decides (RuleRefuse)
    if(fsym==_Symbol) return g_maxTradesDay;
    string k="MM_"+(string)InpMagic+"_"+fsym+"_maxTrd";
    return GlobalVariableCheck(k) ? (int)GlobalVariableGet(k) : g_maxTradesDay;
@@ -8749,7 +8791,7 @@ int OnInit()
    // If the terminal was closed over the day boundary, the pause would otherwise sit there
    // until the first tick arrived. Settle it now.
    RefreshDayCount();
-   if(g_maxTradesDay>0 && g_pausedByLimit && !g_active && g_tradesToday<g_maxTradesDay)
+   if(g_pausedByLimit && !g_active && ((g_maxTradesDay>0 && g_tradesToday<g_maxTradesDay) || g_ruDayTrades>0))   // v9.28: or the account's own limit has taken over
      { g_active=true; g_pausedByLimit=false; SaveState(); }
 
    if(MQLInfoInteger(MQL_TESTER))
@@ -8851,7 +8893,11 @@ void DrawInfoReadout()
 // pause - it no longer has to also satisfy a trade count derived from a stale clock.
 void DailyLimitTick()
   {
-   if(g_maxTradesDay<=0) return;
+   if(DayCapSym()<=0)
+     {
+      if(g_ruDayTrades>0 && g_pausedByLimit && !g_active){ g_active=true; g_pausedByLimit=false; UpdateManageLine(); BuildPanel(); SaveState(); }   // v9.28: paused by the box before the account's own limit took over
+      return;
+     }
 
    static datetime _dlChk = 0;
    if((long)TimeGMT() - (long)_dlChk < 5) return;
@@ -9323,7 +9369,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    if(g_aside) return;   // v9.08: the MT5 VPS copy of this EA syncs, counts and copies this account's trades
    if(g_copyRole==CR_LEAD) CopyLeadTick();   // v8.80: tell the follow accounts at once, not on the next timer
    if(trans.type==TRADE_TRANSACTION_POSITION && SyncPositionLines()) ChartRedraw();   // v8.87: stop / target changed anywhere
-   if(g_maxTradesDay>0 && trans.type==TRADE_TRANSACTION_DEAL_ADD){ ulong _dk=trans.deal; if(_dk!=0 && HistoryDealSelect(_dk) && (long)HistoryDealGetInteger(_dk,DEAL_ENTRY)==DEAL_ENTRY_IN){ RefreshDayCount(); if(g_tradesToday>=g_maxTradesDay && g_active){ g_active=false; g_execMode=false; g_pausedByLimit=true; ClearEntryLines(); UpdateManageLine(); BuildPanel(); SaveState(); } } }
+   if(DayCapSym()>0 && trans.type==TRADE_TRANSACTION_DEAL_ADD){ ulong _dk=trans.deal; if(_dk!=0 && HistoryDealSelect(_dk) && (long)HistoryDealGetInteger(_dk,DEAL_ENTRY)==DEAL_ENTRY_IN){ RefreshDayCount(); if(g_tradesToday>=g_maxTradesDay && g_active){ g_active=false; g_execMode=false; g_pausedByLimit=true; ClearEntryLines(); UpdateManageLine(); BuildPanel(); SaveState(); } } }
    // On-fill SL/TP re-anchor: snap the just-filled position's stop/target to the exact
    // requested pip distances from the REAL open price. Must run BEFORE the sync-token
    // early-return below, so it works whether or not Session Terminal sync is configured.

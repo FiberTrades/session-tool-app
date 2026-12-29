@@ -8963,7 +8963,8 @@ try {
       <div class="settings-risk-input-row">
         <input type="number" id="settings-risk-max-trades" class="settings-input settings-input-compact" step="1" min="0" placeholder="5" />
       </div>
-      <p class="settings-hint" data-i18n="settings.risk_max_trades_hint">Number of trades you allow yourself in a day on this account, all sessions and symbols together, before stopping, win or lose. Helps prevent overtrading and revenge trades.</p>
+      <small class="ru-next" id="settings-risk-max-trades-soon" style="display:none"></small>
+      <p class="settings-hint" data-i18n="settings.risk_max_trades_hint">Number of trades you allow yourself in a day on this account, all sessions and symbols together, before stopping, win or lose. With your EA running, MT5 takes no new trades after it until the next day. A higher number counts from tomorrow.</p>
 
       <label class="settings-label" style="margin-top:18px;" data-i18n="settings.risk_consistency_label">Consistency rule</label>
       <div class="settings-risk-input-row">
@@ -9965,7 +9966,7 @@ try {
       'settings.risk_max_trade_label': 'Max risk per trade + costs',
       'settings.risk_max_trade_hint': 'Per-trade potential loss including costs (stop distance + commissions/spread). If any trade exceeds this, the rule trips.',
       'settings.risk_max_trades_label': 'Max trades per day',
-      'settings.risk_max_trades_hint': 'Number of trades you allow yourself in a day on this account, all sessions and symbols together, before stopping, win or lose. Helps prevent overtrading and revenge trades.',
+      'settings.risk_max_trades_hint': 'Number of trades you allow yourself in a day on this account, all sessions and symbols together, before stopping, win or lose. With your EA running, MT5 takes no new trades after it until the next day. A higher number counts from tomorrow.',
       'settings.risk_consistency_label': 'Consistency rule',
       'settings.risk_consistency_suffix': '% of total profit',
       'settings.risk_consistency_hint': "Most prop firms cap how much of your total profit can come from a single day — commonly 40% or 50%. Set the cap and the app tracks your biggest day against it. It's a ratio, so you can't fix a breach by cutting a past day: you clear it by adding profit on other days.",
@@ -11968,7 +11969,7 @@ try {
       'settings.risk_max_trade_label': 'Riesgo máximo por operación + costes',
       'settings.risk_max_trade_hint': 'Pérdida potencial por operación incluyendo costes (distancia al stop + comisiones/spread). Si alguna operación lo supera, la regla se activa.',
       'settings.risk_max_trades_label': 'Máximo de operaciones por día',
-      'settings.risk_max_trades_hint': 'Número de operaciones que te permites en un día en esta cuenta, con todas las sesiones y símbolos juntos, antes de parar, ganes o pierdas. Ayuda a evitar el sobreoperar y las operaciones de revancha.',
+      'settings.risk_max_trades_hint': 'Número de operaciones que te permites en un día en esta cuenta, con todas las sesiones y símbolos juntos, antes de parar, ganes o pierdas. Con tu EA en marcha, MT5 no abre más operaciones hasta el día siguiente. Un número mayor cuenta desde mañana.',
       'settings.risk_consistency_label': 'Regla de consistencia',
       'settings.risk_consistency_suffix': '% del beneficio total',
       'settings.risk_consistency_hint': 'La mayoría de las prop firms limitan qué parte de tu beneficio total puede venir de un solo día — normalmente 40% o 50%. Fija el límite y la app vigila tu mejor día frente a él. Es un ratio, así que no puedes arreglar un incumplimiento recortando un día pasado: se resuelve sumando beneficio en otros días.',
@@ -57268,6 +57269,7 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
       applyToggle(document.querySelector('#settings-modal-bg .settings-risk-mode-toggle[data-rule="beThreshold"]'), beMode);
       showActiveValue(document.getElementById('settings-risk-be-threshold'), document.getElementById('settings-risk-be-threshold-suffix'), beMode, 'beThresholdPct', 'beThresholdAmount', '0.1', '1');
       if (rMaxTradesInp) rMaxTradesInp.value = (rr.maxTrades !== undefined && rr.maxTrades !== null) ? rr.maxTrades : '';
+      try { window.__stMaxTradesSoon(); } catch (e) {}
       const _rConsInp = document.getElementById('settings-risk-consistency');
       if (_rConsInp) _rConsInp.value = (rr.consistencyPct !== undefined && rr.consistencyPct !== null) ? rr.consistencyPct : '';
     }
@@ -57686,6 +57688,13 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
     //     CURRENTLY-PICKED account's riskRules object (per-account rules
     //     since the account picker was added) so each account stays
     //     independent.
+    // a looser Max trades per day counts from tomorrow, as the daily loss does: said under the box
+    function paintMaxTradesSoon() {
+      const el = document.getElementById('settings-risk-max-trades-soon'); if (!el) return; let tx = '';
+      try { const id = _riskFormAccountId(); tx = window.__stRules.soonTrades((data.accounts || []).find(a => a && a.id === id)); } catch (e) {}
+      el.textContent = tx; el.style.display = tx ? '' : 'none';
+    }
+    window.__stMaxTradesSoon = paintMaxTradesSoon;
     function saveRiskRule(key, rawValue) {
       const rr = getEditingRiskRules();
       if (!rr) return;
@@ -57700,6 +57709,7 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
       // was never persisted at the moment of the edit - it survived only because a 5s
       // interval and beforeunload sweep it up later.
       saveData();
+      if (key === 'maxTrades') { try { window.__stRules.changed(_riskFormAccountId()); } catch (e) {} paintMaxTradesSoon(); }   // to the account's EA at once (29 Dec 2026)
       try {
         if (typeof bumpGreetingNonce === 'function') bumpGreetingNonce();
         // Re-render EVERY surface, not just the greeting. A rule change moves numbers all over the
@@ -81456,17 +81466,18 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
     // time between entries, the money at risk across open trades and the allowed symbols are gone - zero here and in the day's snapshot,
     // so none reaches the EA or refuses an order. The daily loss lock, a break and close-elsewhere remain.
     return { dl: Math.round(((own > 0 && firm > 0) ? Math.min(own, firm) : (own || firm || 0)) * 100) / 100, dlh: (firm > 0 && rr.firmDailyType === 'trailing') ? Math.round(firm * 100) / 100 : 0,
-             sl: 0, slr: 0, sn: 0, gp: 0, or: 0, orr: 0, sy: [], ce: rr.closeElsewhere !== false };
+             sl: 0, slr: 0, sn: 0, gp: 0, or: 0, orr: 0, sy: [], ce: rr.closeElsewhere !== false,
+             dn: Math.max(0, parseInt(rr.maxTrades, 10) || 0) };   // dn (29 Dec 2026): Max trades per day, every symbol together - the EA (9.28) takes no new trade after it
   }
-  function norm(x) { x = x || {}; return { dl: +x.dl || 0, dlh: +x.dlh || 0, sl: 0, slr: 0, sn: 0, gp: 0, or: 0, orr: 0, sy: [], ce: x.ce !== false }; }
+  function norm(x) { x = x || {}; return { dl: +x.dl || 0, dlh: +x.dlh || 0, sl: 0, slr: 0, sn: 0, gp: 0, or: 0, orr: 0, sy: [], ce: x.ce !== false, dn: +x.dn || 0 }; }
   function minPos(a, b) { return (a > 0 && b > 0) ? Math.min(a, b) : (a > 0 ? a : (b > 0 ? b : 0)); }
   function strict(a, b) {
     var sy = !a.sy.length ? b.sy.slice() : (!b.sy.length ? a.sy.slice() : a.sy.filter(function (k) { return b.sy.indexOf(k) >= 0; }));
     if (a.sy.length && b.sy.length && !sy.length) sy = a.sy.slice();   // a different list altogether: from tomorrow
     return { dl: minPos(a.dl, b.dl), dlh: minPos(a.dlh, b.dlh), sl: minPos(a.sl, b.sl), slr: minPos(a.slr, b.slr), sn: minPos(a.sn, b.sn), gp: Math.max(a.gp, b.gp),
-             or: minPos(a.or, b.or), orr: minPos(a.orr, b.orr), sy: sy, ce: !!(a.ce || b.ce) };
+             or: minPos(a.or, b.or), orr: minPos(a.orr, b.orr), sy: sy, ce: !!(a.ce || b.ce), dn: minPos(a.dn, b.dn) };
   }
-  function empty(x) { return !(x.dl || x.dlh || x.sl || x.slr || x.sn || x.gp || x.or || x.orr || x.sy.length); }
+  function empty(x) { return !(x.dl || x.dlh || x.sl || x.slr || x.sn || x.gp || x.or || x.orr || x.sy.length || x.dn); }
   function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   var DIRTY = false;
   function eff(acc) {
@@ -81486,6 +81497,7 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
     var x = eff(acc).eff, b = acc.ruleBreak, now = Date.now(), parts = [];
     if (x.dl > 0) parts.push('dl=' + x.dl); if (x.dlh > 0) parts.push('dlh=' + x.dlh);   // EA 9.24: the firm's limit measured from the day's high (an older EA ignores it)
     if (x.sl > 0) parts.push('sl=' + x.sl); else if (x.slr > 0) parts.push('slr=' + x.slr);
+    if (x.dn > 0) parts.push('dn=' + x.dn);
     if (x.sn > 0) parts.push('sn=' + x.sn);
     if (x.gp > 0) parts.push('gp=' + x.gp);
     if (x.or > 0) parts.push('or=' + x.or); else if (x.orr > 0) parts.push('orr=' + x.orr);
@@ -81506,9 +81518,10 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
       if (!p || p.lg == null || !p.st || p.st.ru == null) return;
       var a = String(p.st.ru).split('|'), lg = String(p.lg), prev = EAS[lg];
       var n = { at: Date.now(), sym: p.s, rr: String(p.st.rr || ''), lk: +a[0] || 0, lu: +a[1] || 0, ls: +a[2] || 0, dpl: +a[3] || 0, spl: +a[4] || 0, sn: +a[5] || 0,
-                le: +a[6] || 0, ork: +a[7] || 0, nd: +a[8] || 0, seg: a[9] == null ? -1 : +a[9], segN: a[10] == null ? -1 : +a[10], segNext: +a[11] || 0 };
+                le: +a[6] || 0, ork: +a[7] || 0, nd: +a[8] || 0, seg: a[9] == null ? -1 : +a[9], segN: a[10] == null ? -1 : +a[10], segNext: +a[11] || 0,
+                dc: a[13] == null ? null : (+a[13] || 0), du: +a[14] || 0 };   // EA 9.28: trades today on the account, and when its next day starts
       EAS[lg] = n;
-      if (!prev || prev.lk !== n.lk || prev.lu !== n.lu || prev.rr !== n.rr) emit();
+      if (!prev || prev.lk !== n.lk || prev.lu !== n.lu || prev.rr !== n.rr || prev.dc !== n.dc) emit();
     } catch (e) {}
   }
   function eaFresh(lg) { var s = EAS[String(lg)]; return (s && Date.now() - s.at < 180000) ? s : null; }
@@ -81527,6 +81540,8 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
   function words(kind, until, x) {
     x = x || {};
     if (kind === 'day') return T('Daily loss reached. Trading opens again ' + when(until) + '.', 'Pérdida diaria alcanzada. Puedes volver a operar ' + when(until) + '.');
+    if (kind === 'cnt') return T('Daily limit reached' + (x.n ? ' (' + x.n + (x.n === 1 ? ' trade' : ' trades') + ')' : '') + '. New trades open again ' + when(until) + '.', 'Límite diario alcanzado' + (x.n ? ' (' + x.n + (x.n === 1 ? ' operación' : ' operaciones') + ')' : '') + '. Puedes volver a operar ' + when(until) + '.');
+    if (kind === 'cntw') return T('An order still waiting holds your last trade of the day. Cancel it to place another.', 'Una orden pendiente ocupa tu última operación del día. Cancélala para poner otra.');
     if (kind === 'ses') return T(SN(x.seg) + ' session limit reached. ' + SN(x.segN) + ' opens ' + when(until) + '.', 'Límite de la sesión de ' + SN(x.seg) + ' alcanzado. ' + SN(x.segN) + ' abre ' + when(until) + '.');
     if (kind === 'brk') return T('On a break. Trading opens again ' + when(until) + '.', 'En pausa. Puedes volver a operar ' + when(until) + '.');
     if (kind === 'gap') return T('Next entry from ' + hm(until) + (x.gp ? ' (' + x.gp + ' minutes between entries)' : '') + '.', 'Siguiente entrada desde las ' + hm(until) + (x.gp ? ' (' + x.gp + ' minutos entre entradas)' : '') + '.');
@@ -81540,6 +81555,7 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
     var m = /^rule:([a-z]+):(\d*):?(.*)$/.exec(String(c || '')); if (!m) return words('');
     var k = m[1], u = (+m[2] || 0) * 1000, ex = m[3] || '', x = {};
     if (k === 'ses') { var s = ex.split('/'); x.seg = +s[0]; x.segN = +s[1]; }
+    else if (k === 'cnt') x.n = +ex;
     else if (k === 'gap') x.gp = +ex;
     else if (k === 'risk') { var r = ex.split('/'); x.at = +r[0]; x.cap = +r[1]; }
     else if (k === 'sym') x.sym = ex;
@@ -81547,8 +81563,8 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
   }
   function refuse(rule, until, x) {
     x = x || {};
-    var ex = rule === 'ses' ? (x.seg + '/' + x.segN) : (rule === 'gap' ? String(x.gp || '') : (rule === 'risk' ? (Number(x.at).toFixed(2) + '/' + Number(x.cap).toFixed(2)) : (rule === 'sym' ? (x.sym || '') : '')));
-    return { ok: false, kind: (rule === 'day' || rule === 'ses' || rule === 'brk') ? 'lock' : 'order', rule: rule, why: words(rule, until, x), until: until || null,
+    var ex = rule === 'ses' ? (x.seg + '/' + x.segN) : (rule === 'gap' ? String(x.gp || '') : (rule === 'risk' ? (Number(x.at).toFixed(2) + '/' + Number(x.cap).toFixed(2)) : (rule === 'sym' ? (x.sym || '') : (rule === 'cnt' ? String(x.n || '') : ''))));
+    return { ok: false, kind: (rule === 'day' || rule === 'ses' || rule === 'brk' || rule === 'cnt') ? 'lock' : 'order', rule: rule, why: words(rule, until, x), until: until || null,
              code: 'rule:' + rule + ':' + (until ? Math.floor(until / 1000) : 0) + ':' + ex };
   }
 
@@ -81560,6 +81576,7 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
     if (b && b.until > now) return refuse('brk', b.until);
     if (st && st.lk > 0 && st.lu * 1000 > now) return refuse(kindOf(st.lk), st.lu * 1000, { seg: st.seg, segN: st.segN });
     if (!st && x.dl > 0 && netToday(acc) <= -x.dl) return refuse('day', nextReset(acc, r.lg));
+    if (full(x, st)) return refuse('cnt', st.du * 1000, { n: x.dn });
     if (x.sy.length && o.symbol) { var k = key(o.symbol); if (!x.sy.some(function (s) { return k.indexOf(s) === 0 || s.indexOf(k) === 0; })) return refuse('sym', null, { sym: String(o.symbol) }); }
     if (x.gp > 0 && st && st.le > 0 && now < (st.le + x.gp * 60) * 1000) return refuse('gap', (st.le + x.gp * 60) * 1000, { gp: x.gp });
     var one = oneR(acc), cap = minPos(x.or, (x.orr > 0 && one > 0) ? x.orr * one : 0);
@@ -81567,12 +81584,15 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
     if (cap > 0 && st && risk > 0 && st.ork + risk > cap + 0.005) return refuse('risk', null, { at: st.ork + risk, cap: cap });
     return { ok: true };
   }
+  // the day's trades are used up, as its EA counts them (9.28; an older EA keeps to the Max trades box on its own panel)
+  function full(x, st) { return !!(x.dn > 0 && st && st.dc != null && st.dc >= x.dn && st.du * 1000 > Date.now()); }
   function state(a) {
     var r = resolve(asArg(a)), acc = r.acc; if (!acc) return null;
     var e = eff(acc), now = Date.now(), locks = [], b = acc.ruleBreak, anyEA = false;
     if (b && b.until > now) locks.push({ kind: 'brk', until: b.until, start: b.at || null, why: words('brk', b.until) });
     loginsOf(acc).forEach(function (lg) {
       var s = eaFresh(lg); if (!s) return; anyEA = true;
+      if (full(e.eff, s) && !locks.some(function (l) { return l.kind === 'cnt'; })) locks.push({ kind: 'cnt', until: s.du * 1000, start: null, login: lg, why: words('cnt', s.du * 1000, { n: e.eff.dn }) });
       if (!(s.lk > 0 && s.lu * 1000 > now)) return;
       var k = kindOf(s.lk); if (locks.some(function (l) { return l.kind === k; })) return;
       locks.push({ kind: k, until: s.lu * 1000, start: s.ls * 1000, login: lg, why: words(k, s.lu * 1000, { seg: s.seg, segN: s.segN }) });
@@ -81668,7 +81688,7 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
   // elsewhere while locked - on unless switched off - with the lock in force (the daily loss or a break) said under it.
   function html(acc) {
     var st = state(acc) || { locks: [], rules: norm({}), pending: {} }, rr = acc.riskRules || {};
-    var lk = st.locked ? '<small class="ru-next ru-lockline">' + esc(st.locks[0].why) + '</small>' : '';
+    var lk0 = st.locks.filter(function (l) { return l.kind !== 'cnt'; })[0], lk = lk0 ? '<small class="ru-next ru-lockline">' + esc(lk0.why) + '</small>' : '';   // the day's trades used up closes nothing opened elsewhere
     return row(T('Close trades opened elsewhere while locked', 'Cerrar operaciones abiertas fuera mientras está bloqueada'), T('While your daily loss lock or a break is on, a trade opened from MT5’s phone app is closed by your EA at once, and orders still waiting are cancelled when the lock starts.', 'Mientras tu bloqueo por pérdida diaria o un descanso están activos, una operación abierta desde la app de MT5 del móvil la cierra tu EA al momento, y las órdenes en espera se cancelan cuando empieza el bloqueo.') + lk,
       '<label class="tk-switch"><input type="checkbox" data-ru="closeElsewhere"' + (rr.closeElsewhere !== false ? ' checked' : '') + '><span class="tk-switch-track"><span class="tk-switch-knob"></span></span></label>' + soon(st, ['ce']));
   }
@@ -81726,8 +81746,9 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
   // today's closed P&L after costs on the account: its EA's own figure while it reports (9.15), else the journal's (Overview's tile)
   function today(a) { var r = resolve(asArg(a)), acc = r.acc; if (!acc) return 0; var v = null;
     loginsOf(acc).forEach(function (lg) { var x = eaFresh(lg); if (x && v === null) v = x.dpl; }); return v !== null ? v : netToday(acc); }
-  window.__stRules = { check: check, state: state, breakFor: breakFor, codeText: codeText, words: words, node: node, html: html, today: today,
-                       _eaSet: eaSet, _wantLine: wantLine, _dayZone: dayZone, _nextReset: nextReset, _zMidnightAfter: zMidnightAfter, _push: push, _rulesStr: rulesStr, _segAt: segAt, _eas: function () { return EAS; }, _eff: eff };
+  window.__stRules = { check: check, state: state, changed: function (a) { var r = resolve(asArg(a)); if (r.acc && !mentor()) changed(r.acc); }, breakFor: breakFor, codeText: codeText, words: words, node: node, html: html, today: today,
+                       _eaSet: eaSet, _wantLine: wantLine, _dayZone: dayZone, _nextReset: nextReset, _zMidnightAfter: zMidnightAfter, _push: push, _rulesStr: rulesStr, _segAt: segAt, soonTrades: function (acc) { var st = acc && state(acc); return (st && 'dn' in st.pending) ? T('From tomorrow: ', 'Desde mañana: ') + (st.pending.dn > 0 ? st.pending.dn : T('no limit', 'sin límite')) : ''; },
+                       counted: function (lg) { var s = eaFresh(lg); return s && s.dc != null ? s.dc : null; }, _eas: function () { return EAS; }, _eff: eff };
 })();
 </script>
 <script>
@@ -95619,7 +95640,7 @@ window.__stAZ = (function () {
   function lotsFor(rd){ var m = CFG.mm, v = perLot() * rd; if (m.riskMode === 'lots') return Number(m.lots) || 0; return v > 0 ? riskMoney(rd) / v : 0; }
   function money(v){ try { if (typeof fmtMoney === 'function') return fmtMoney(Math.abs(v), { noSign: true }); } catch (e) {} return Math.abs(v).toFixed(2); }
   function tradesToday(){ return S ? S.trades.length + (S.pos ? 1 : 0) : 0; }
-  function limitHit(){ var mx = Math.floor(Number(CFG.mm.maxDay) || 0); return mx > 0 && tradesToday() >= mx; }
+  function limitHit(){ if (S && S.live && lvAccDay()) return false; var mx = Math.floor(Number(CFG.mm.maxDay) || 0); return mx > 0 && tradesToday() >= mx; }
   function canTrade(say){
     if (limitHit()) { if (say) flash(T('Daily limit reached. Back on at the next day.', 'Límite diario alcanzado. Vuelve al día siguiente.')); return false; }
     if (CFG.mm.on === false) { if (say) flash(T('The panel is OFF. Press OFF to switch it on.', 'El panel está en OFF. Pulsa OFF para encenderlo.')); return false; }
@@ -96421,7 +96442,7 @@ window.__stAZ = (function () {
     var cBe = mmCard(T('Break-even', 'Break-even'), mmRow(T('Offset unit', 'Unidad del margen'), mmBtn('beu', unitTxt(m.beOffMode))) + mmRow(T('BE offset', 'Margen BE'), mmIn('beo', numTxt(m.beOff, m.beOffMode === 'rr' ? 2 : 1))));
     var cTs = mmCard(T('Trailing stops', 'Trailing stops'), (m.ts.length ? mmRow(T('Move to unit', 'Unidad'), mmBtn('tsu', unitTxt(m.tsUnit))) : '') + ts + (m.ts.length < 4 ? mmRow('', mmBtn('tsadd', T('Add T', 'Añadir T') + (m.ts.length + 1))) : ''));
     var cPc = mmCard(T('Partial closes', 'Cierres parciales'), pc + (m.pc.length < 4 ? mmRow('', mmBtn('pcadd', T('Add P', 'Añadir P') + (m.pc.length + 1))) : ''));
-    var cDay = mmCard(T('Daily limit', 'Límite diario'), mmRow(T('Max trades', 'Máx. operaciones'), mmIn('maxd', String(Math.floor(Number(m.maxDay) || 0)), lim ? 'warn' : '')) + '<div class="stpr-mm-r"><span class="stpr-mm-l">' + (S.live ? T('Counts today in MT5 (0 = no limit)', 'Cuenta hoy en MT5 (0 = sin límite)') : T('Counts this practice day (0 = no limit)', 'Cuenta este día de práctica (0 = sin límite)')) + '</span></div>');
+    var cDay = (S.live && lvDayOne()) ? lvDayCard() : mmCard(T('Daily limit', 'Límite diario'), mmRow(T('Max trades', 'Máx. operaciones'), mmIn('maxd', String(Math.floor(Number(m.maxDay) || 0)), lim ? 'warn' : '')) + '<div class="stpr-mm-r"><span class="stpr-mm-l">' + (S.live ? T('Counts today in MT5 (0 = no limit)', 'Cuenta hoy en MT5 (0 = sin límite)') : T('Counts this practice day (0 = no limit)', 'Cuenta este día de práctica (0 = sin límite)')) + '</span></div>');
     var body = mmCard(T('Order', 'Orden'), mmRow(T('Order type', 'Tipo de orden'), mmBtn('ord', { market: T('Market', 'Mercado'), limit: 'Limit', stop: 'Stop' }[m.ord]))
         + keyRow)
       + mmCard(T('Risk &amp; stops', 'Riesgo y stops'), mmRow(T('Type', 'Tipo'), mmBtn('rmode', { percent: T('Risk %', 'Riesgo %'), amount: T('Amount', 'Importe'), lots: T('Fixed lot', 'Lote fijo') }[rm] || T('Amount', 'Importe')))
@@ -96522,6 +96543,7 @@ window.__stAZ = (function () {
         m.on = m.on === false; if (m.on === false) { S.exec = false; S.pv = null; } }
       else if (k === 'col') { if (S.live) CFG.lvCol = !CFG.lvCol; else m.col = !m.col; placeMM(); }   // folded or open: Live Charts' own (mmCol)
       else if (k === 'ord') { m.ord = { market: 'limit', limit: 'stop', stop: 'market' }[m.ord] || 'market'; if (S.exec) S.pv = { dir: (S.pv && S.pv.dir) || 1, rd: stopPx(), entry: m.ord === 'market' ? 0 : px() }; }
+      else if (k === 'maxset') { var ma = lvAccOf((lvOwnEA() || {}).lg); if (ma && window.__stAccOpen) { window.__stAccOpen(ma.id, 'rules'); setTimeout(function(){ try { var mf = document.getElementById('settings-risk-max-trades'); mf.scrollIntoView({ block: 'center' }); mf.focus(); } catch (er) {} }, 150); } return; }
       else if (k === 'key') MMK.wait = !MMK.wait;
       else if (k === 'rmode') m.riskMode = { percent: 'amount', amount: 'lots', lots: 'percent' }[m.riskMode] || 'amount';
       else if (k === 'tpu') { var y = units(S.sym), order = y.pips ? ['R', 'pips', 'pts'] : ['R', 'pts'], cur = tgtUnit(), nx = order[(order.indexOf(cur) + 1) % order.length], rd = stopPx(), dist = tgtDist(rd);
@@ -99887,7 +99909,18 @@ window.__stAZ = (function () {
      this turns OFF because of daily limit reached, dont allow to turn on until MT5 EA turns back ON"). MT5 refused the app's ON in that
      state anyway, but the button here showed ON. Locked: MT5 said so, or the EA is off with today's trades on its symbol at its maximum;
      open again the moment MT5 reports it ON. */
-  function lvDayLocked(){ var e = lvOwnEA(), st = lvSetOf(); if (!e || !st) return false; var k = e.raw + '|' + e.lg;
+  /* Max trades a day is set in one place, Settings > Accounts (Nestor, 29 Dec 2026: "i already set my max trades per day in settings accounts, why
+     did i have to change it here from 0 to 1 again?"). With EA 9.28 or newer the panel has no box for it: it shows the account's number, and the
+     EA stops at it. An older EA keeps the box: it knows only that one. lvDayOne: that EA; lvAccDay: the limit in force today (0 none). */
+  function lvDayOne(){ var e = lvOwnEA(); return !!(e && vNum(e.v) >= 9.28 && lvAccOf(e.lg)); }
+  function lvAccDay(){ if (!lvDayOne()) return 0; try { return window.__stRules.state({ login: lvOwnEA().lg }).rules.dn || 0; } catch (er) { return 0; } }
+  function lvAccCnt(){ var e = lvOwnEA(); try { return e ? window.__stRules.counted(e.lg) : null; } catch (er) { return null; } }
+  function lvDayCard(){ var mx = lvAccDay(), own = Math.floor(Number(CFG.mm.maxDay) || 0), pd = ''; try { pd = window.__stRules.soonTrades(lvAccOf(lvOwnEA().lg)); } catch (er) {}
+    var v = mx > 0 ? String(mx) : (own > 0 ? T(own + ' on ' + S.sym.name, own + ' en ' + S.sym.name) : T('No limit', 'Sin límite'));
+    var can = !!(window.__stAccOpen && SD === document && document.getElementById('settings-gear'));
+    return mmCard(T('Daily limit', 'Límite diario'), mmRow(T('Max trades', 'Máx. operaciones'), can ? '<button type="button" class="stpr-mm-k" data-mm="maxset" title="' + esc(T('Change it in Settings, Accounts', 'Cámbialo en Ajustes, Cuentas')) + '">' + esc(v) + '</button>' : '<b class="stpr-mm-l">' + esc(v) + '</b>')
+      + '<div class="stpr-mm-r"><span class="stpr-mm-l">' + esc(pd ? pd + '. ' : '') + (mx > 0 ? T('All symbols together. Set in Settings, Accounts.', 'Todos los símbolos juntos. Se cambia en Ajustes, Cuentas.') : (own > 0 ? T('Set on this chart in MT5. One for the whole account: Settings, Accounts.', 'Puesto en este gráfico en MT5. Uno para toda la cuenta: Ajustes, Cuentas.') : T('Set one in Settings, Accounts.', 'Ponlo en Ajustes, Cuentas.'))) + '</span></div>'); }
+  function lvDayLocked(){ var e = lvOwnEA(), st = lvSetOf(); if (!e || !st || lvAccDay() > 0) return false; var k = e.raw + '|' + e.lg;
     if (+st.active) { if (LV.dayLock) delete LV.dayLock[k]; return false; }
     if (LV.dayLock && LV.dayLock[k]) return true;
     var mx = Math.floor(+st.max_trades_day || 0); if (!(mx > 0)) return false; var from = tbDayStart(nowS()), n = 0;
@@ -102190,7 +102223,7 @@ window.__stAZ = (function () {
     var head = '<div class="pl-mh"><b>Trade Manager</b><button type="button" class="stpr-mm-n stpr-mm-acc" data-mm="acct" aria-haspopup="true"><span class="stpr-mm-an">' + esc(nm + ' · ' + lg) + '</span><b class="stpr-mm-role follow">FOLLOW</b><svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>';
     var body = '<div class="pl-folln">' + esc(c.role === 'follow' ? (cpOf(c.lead).role === 'lead' ? T('Copies ' + ln, 'Copia a ' + ln) : T('Copies ' + ln + ', but ' + ln + ' isn\u2019t Lead, so nothing is copied', 'Copia a ' + ln + ', pero ' + ln + ' no es Líder, así que no se copia nada')) : '') + '</div><div class="pl-rows">'
       + row(T('Risk', 'Riesgo'), risk) + row(T('Stop', 'Stop') + ' (' + u + ')', n(xs.sl_min, 1) + ' – ' + n(xs.sl_max, 1)) + row(T('Take profit', 'Take profit'), tp) + row(T('Break-even', 'Break-even'), be)
-      + row(T('Partial close', 'Cierre parcial'), xs.partials ? String(xs.partials).split('/').map(function(v){ return v + '%'; }).join(', ') : T('None', 'Ninguno')) + row(T('Max trades a day', 'Máx. operaciones al día'), +xs.max_trades_day > 0 ? String(Math.floor(+xs.max_trades_day)) : T('Off', 'Apagado')) + '</div>'
+      + row(T('Partial close', 'Cierre parcial'), xs.partials ? String(xs.partials).split('/').map(function(v){ return v + '%'; }).join(', ') : T('None', 'Ninguno')) + row(T('Max trades a day', 'Máx. operaciones al día'), (function(){ var d = 0; try { d = window.__stRules.state({ login: lg }).rules.dn || 0; } catch (er) {} return d || Math.floor(+xs.max_trades_day || 0); })() || T('Off', 'Apagado')) + '</div>'
       + '<p class="pl-folro">' + esc(T('Change these on its MT5 panel for now.', 'Por ahora, cámbialos en su panel de MT5.')) + '</p>';
     var foot = '<button type="button" class="pl-x lock fol" disabled aria-disabled="true">' + esc(lvFolTxt(c)) + '</button>';
     var html = head + '<div class="pl-mb">' + body + '</div><div class="pl-mf">' + foot + '</div>';
@@ -102210,7 +102243,8 @@ window.__stAZ = (function () {
     if (rp) { beOn = m.beOn !== false; beR = 0; }   // Replay: its own break-even line, dragged where it goes
     var pcs = (m.pc || []).filter(function(v){ return +v > 0; }).map(function(v){ return Math.round(+v) + '%'; }).join(' · ');
     var from = tbDayStart(nowS()), nT = rp ? tradesToday() : 0; if (!rp) try { lvTrList(S).forEach(function(t){ if (t.eTs >= from) nT++; }); } catch (e) {}
-    var mx = Math.floor(Number(m.maxDay) || 0), lim = limitHit() || (!rp && lvDayLocked());
+    var mx = Math.floor(Number(m.maxDay) || 0), lim = limitHit() || (!rp && lvDayLocked()), aDay = rp ? 0 : lvAccDay();
+    if (aDay > 0) { mx = aDay; var aCnt = lvAccCnt(); if (aCnt != null) nT = aCnt; lim = nT >= mx; }   // the account's own, every symbol together
     var head = '<div class="pl-mh"><b>Trade Manager</b>' + (rp ? '<span class="pl-prac" title="' + esc(T('Practice trades only: nothing is sent to MT5', 'Solo operaciones de práctica: nada se envía a MT5')) + '">' + esc(T('PRACTICE', 'PRÁCTICA')) + '</span>' : lvAccHead()) + '<button type="button" class="pl-on' + (x.off ? ' off' : '') + '" data-mm="on" title="' + esc(T('EA on / off', 'EA encendido / apagado')) + '">' + (x.off ? T('OFF', 'APAGADO') : T('ON', 'ACTIVO')) + '</button></div>';
     var rs = rp ? null : plRules(), locks = (rs && rs.locks) || [], rc = rp ? null : plRule();   // the account's order rules (Live only)
     if (locks.length) head += '<div class="pl-lks">' + locks.map(function(l){ return '<div class="pl-lk">' + PL_LOCK + '<span>' + esc(l.why || T('Locked', 'Bloqueado')) + '</span>' + (l.until ? plCdHtml(l.until) : '') + '</div>'; }).join('') + '</div>';
@@ -102694,7 +102728,7 @@ window.__stAZ = (function () {
     if (t.closest('[data-plno]')) { PL.ask = null; dirty(); return; }
     if ((b = t.closest('[data-plyes]'))) { var tk = b.getAttribute('data-plyes'), r = plIdea(tk), TM = window.__stTM; PL.ask = null; dirty(); if (!r || !TM) return;
       TM.send(r, 'close').then(function(o){ if (o && o.ok) flash(T('Closed in MT5', 'Cerrada en MT5')); else eaMsg(TM.whyTxt(o && o.why), { k: 'cmd', head: T('MT5 did not close it', 'MT5 no la cerró'), red: true }); dirty(); }); } }
-  window.__stPractice = { open: open, close: close, _study: studyGo, _studyDraw: studyDraw, _hawkOn: function(){ try { if (PL.on) { plClasses(); plRightFit(); } } catch (e) {} }, _favIds: favIds, _favHtml: function(ids){ return favInner(ids); }, _favStar: STAR, _favToggle: favToggle, _dayFrame: dayFrame, _lv: function(){ return LV; }, _plat: function(){ return { on: PL.on, st: plSt(), tb2: plTb2Html($('stpr-tb2')), ask: PL.ask }; }, _platSync: platSync, _dayY: function(i){ var p = panes[i || 0]; if (p) p._dyT = 0; return dayY(p); }, _plStRead: function(){ PL.st = null; return plSt(); }, _plMark: PL_MARK, _plIcons: PL_I, _plSymName: plSymName, _plTheme: function(){ plTheme(); }, _cloudSym: lvCloudSym, _lvFire: lvFire, _hold: function(){ return LV.hold || null; }, _keep: function(){ return KEEP; }, _keepTick: function(){ keepTick(); }, _goLive: goLive, _symsReset: function(){ SYMS = null; }, _loadSymbols: function(){ return loadSymbols(); }, _lvClock: function(ms){ LV.toff = ms || 0; }, _liveDay: liveDay, stats: stats, log: logAll, pull: pull, _satReady: satReady, _stageReady: stageReady, _stageHas: function(w){ return LV.sat === w; }, _stage: function(){ return { on: stageOn(), sd: SD !== document }; }, _stageDetach: stageDetach, _win: function(){ return window; }, _lcBye: lcBye, _satHandOver: lcHandOver, _satExpect: function(){ return LV.expect; }, _satHas: function(w, i){ var o = POP[i]; return !!(o && o.w === w); }, _dayLocked: function(){ return lvDayLocked(); }, _lvEmsg: function(p){ lvEmsg(p); }, _pullCfg: pullCfg, _pushCfg: pushCfg, _save: function(){ save(); }, _lcAway: function(w){ if (LV.solo || LCW || !w || LV.popW === w) return; lcAwaySet(w); }, _wsr: { get: wsrGet, set: wsrSet, open: wsrOpenAll, start: wsrStart, st: function(){ return WSR; }, setup: wsrSetup, steps: wsrSteps, popCheck: wsrPopCheck },
+  window.__stPractice = { open: open, close: close, _paintMM: paintMM, _study: studyGo, _studyDraw: studyDraw, _hawkOn: function(){ try { if (PL.on) { plClasses(); plRightFit(); } } catch (e) {} }, _favIds: favIds, _favHtml: function(ids){ return favInner(ids); }, _favStar: STAR, _favToggle: favToggle, _dayFrame: dayFrame, _lv: function(){ return LV; }, _plat: function(){ return { on: PL.on, st: plSt(), tb2: plTb2Html($('stpr-tb2')), ask: PL.ask }; }, _platSync: platSync, _dayY: function(i){ var p = panes[i || 0]; if (p) p._dyT = 0; return dayY(p); }, _plStRead: function(){ PL.st = null; return plSt(); }, _plMark: PL_MARK, _plIcons: PL_I, _plSymName: plSymName, _plTheme: function(){ plTheme(); }, _cloudSym: lvCloudSym, _lvFire: lvFire, _hold: function(){ return LV.hold || null; }, _keep: function(){ return KEEP; }, _keepTick: function(){ keepTick(); }, _goLive: goLive, _symsReset: function(){ SYMS = null; }, _loadSymbols: function(){ return loadSymbols(); }, _lvClock: function(ms){ LV.toff = ms || 0; }, _liveDay: liveDay, stats: stats, log: logAll, pull: pull, _satReady: satReady, _stageReady: stageReady, _stageHas: function(w){ return LV.sat === w; }, _stage: function(){ return { on: stageOn(), sd: SD !== document }; }, _stageDetach: stageDetach, _win: function(){ return window; }, _lcBye: lcBye, _satHandOver: lcHandOver, _satExpect: function(){ return LV.expect; }, _satHas: function(w, i){ var o = POP[i]; return !!(o && o.w === w); }, _dayLocked: function(){ return lvDayLocked(); }, _lvEmsg: function(p){ lvEmsg(p); }, _pullCfg: pullCfg, _pushCfg: pushCfg, _save: function(){ save(); }, _lcAway: function(w){ if (LV.solo || LCW || !w || LV.popW === w) return; lcAwaySet(w); }, _wsr: { get: wsrGet, set: wsrSet, open: wsrOpenAll, start: wsrStart, st: function(){ return WSR; }, setup: wsrSetup, steps: wsrSteps, popCheck: wsrPopCheck },
     _pop: popChart, _unpop: unpop, _lcPop: lcPopOut, _lcSolo: lcSolo, _zoom: function(i, r){ var p = panes[i]; if (!p) return; p.handAt = Date.now(); setRange(p, r); }, _axl: function(i, k){ var p = panes[i]; return p && p.series && p.series.__stAx ? p.series.__stAx.get(k || 'cd') : null; }, _lvv: function(){ return panes.map(function(p){ try { return p.series.options().lastValueVisible; } catch (e) { return null; } }); }, _pops: function(){ return POP; }, _liveWin: liveWin, _reLive: reLive,
     _setPaneSym: setPaneSym, _ps: PS, _feeds: feeds, _loadSyms: function(){ return loadSymbols(); }, _today: goToday, _dwListOf: dwListOf, _dwRaw: function(){ return DW.raw; },
     _alertsMenu: alertsMenu, _logSync: logSync, _treeMenu: treeMenu, _lockSel: lockSel, _emojis: EMOJIS, _satBar: satBar, _mEl: mEl, _eaNewest: eaNewest, _vpCalc: vpCalc, _vol: function(){ return VOL; }, _volNoHist: volNoHist, _static: function(){ return staticCache; }, _volMerge: volMerge,
