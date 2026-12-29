@@ -15,7 +15,7 @@ HOST=${ST_SRC:-81.0.249.218}; KEY=${ST_KEY:-$HOME/.ssh/st_cloud}
 srv() { ssh -i "$KEY" -o BatchMode=yes -o ConnectTimeout=15 "root@$HOST" "$@"; }
 flat() {
   local r
-  r=$(srv "d=\$(ls -d /home/st/members/*/drive_c/ST/$1)/logs; for f in \$(ls \$d/20*.log | sort | tail -12); do iconv -f utf-16le -t utf-8 \$f | tr -d '\r'; done | awk -F'\t' '/terminal synchronized with/{s=\$5;t=0} \$4==\"Trades\"{t++} END{print t+0\" trade lines since: \"s}'")
+  r=$(srv "d=\$(ls -d /home/st/members/*/drive_c/ST/$1)/logs; for f in \$(ls \$d/20*.log | sort | tail -12); do iconv -f utf-16le -t utf-8 \$f | tr -d '\r'; done | awk -F'\t' '/terminal synchronized with/{s=\$5;t=0} \$4==\"Trades\" && \$5 !~ /^use MetaTrader VPS Hosting Service/{t++} END{print t+0\" trade lines since: \"s}'")
   echo "$1: $r"
   case "$r" in "0 trade lines since:"*": 0 positions, 0 orders,"*) return 0;; *) return 1;; esac
 }
