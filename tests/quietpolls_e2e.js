@@ -98,30 +98,27 @@
     ok('repeated sign-in events for the same member read no plan, shares or backups', (reads.profiles || 0) === 0 && (reads.shares || 0) === 0 && (reads.journal_versions || 0) === 0 && adminRpcs() === 0, [reads, rpcs]);
     ok('and the member is still signed in', !!(window.currentUser && window.currentUser.id === ADMIN));
 
-    // ---- 5) the close-watch downloads the trade inbox only while this window is waiting on a trade ----
+    // ---- 5) the close-watch downloads the trade inbox only while a trade is open ----
     var keepS = JSON.stringify(data.settings || {}), hm = function (ms) { var d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
     var nowMs = Date.now(), sameDay = new Date(nowMs - 40 * 60000).toDateString() === new Date(nowMs + 40 * 60000).toDateString();
     data.settings = data.settings || {}; data.settings.tradingDays = [0, 1, 2, 3, 4, 5, 6];
     data.settings.sessions = [{ name: 'Now', start: hm(nowMs - 30 * 60000), end: hm(nowMs + 30 * 60000) }];
-    var keepEver = window.__stLiveEverOpen, keepHas = window.__stLive && window.__stLive.hasOpen;
+    var keepHas = window.__stLive && window.__stLive.hasOpen;
     if (sameDay && typeof isSessionLive === 'function' && isSessionLive() && window.__stLive) {
-      window.__stLiveEverOpen = {}; window.__stLive.hasOpen = function () { return false; };
+      window.__stLive.hasOpen = function () { return false; };
       reset(); window.__stLiveCloseWatch(); await W(400);
-      ok('session live, no trade open or awaited: the inbox is not downloaded', (reads.trades_inbox || 0) === 0, reads);
-      window.__stLiveEverOpen = { '987654': true };
-      reset(); window.__stLiveCloseWatch(); await W(400);
-      ok('a trade this window showed open and has not seen close: it is', (reads.trades_inbox || 0) === 1, reads);
-      window.__stLiveEverOpen = {}; window.__stLive.hasOpen = function () { return true; };
+      ok('session live, no trade open: the inbox is not downloaded', (reads.trades_inbox || 0) === 0, reads);
+      window.__stLive.hasOpen = function () { return true; };
       reset(); window.__stLiveCloseWatch(); await W(400);
       ok('a trade open right now: it is', (reads.trades_inbox || 0) === 1, reads);
     }
-    window.__stLiveEverOpen = keepEver; if (window.__stLive && keepHas) window.__stLive.hasOpen = keepHas;
+    if (window.__stLive && keepHas) window.__stLive.hasOpen = keepHas;
     try { data.settings = JSON.parse(keepS); } catch (e) {}
     // the safety net is still there, at three minutes
     var html = await fetch('/app.html?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); });
     ok('the live-session safety net runs every three minutes', /loadLive\(\); \}, 180000\);/.test(html) && !/loadLive\(\); \}, 30000\);/.test(html));
     ok('a price tick no longer downloads the inbox: only a row that says it closed does', /apply\(p\.new\); try\{ if\(p && p\.new && p\.new\.closed_at && window\.__stLiveCloseWatch\)/.test(html) && !/apply\(p\.new\); try\{ if\(window\.__stLiveCloseWatch\)/.test(html));
-    ok('the import check skips a hidden tab', /if \(!document\.hidden\) maybePromptAutoSync\('poll'\)/.test(html) && /if \(!document\.hidden\) maybeCheckMt5Withdrawals\(\)/.test(html));
+    ok('the import check skips a hidden tab', /if \(!document\.hidden \|\| _mt5PromptStage\(\)\) maybePromptAutoSync\('poll'\)/.test(html) && /if \(!document\.hidden\) maybeCheckMt5Withdrawals\(\)/.test(html));
   } catch (e) { ok('ran without an error', false, String(e && e.stack || e)); }
   return out;
 })()

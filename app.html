@@ -2501,10 +2501,9 @@ try{if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacInt
   .st-sound-lock:hover { border-color: var(--text-mid); }
   .st-sound-lock:focus-visible { outline: 2px solid var(--text-mid); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { .st-sound-lock { transition: none; } }
-  /* Pop-ups share the screen (window.__stPopStack): the centre ones (#toast: weekly rule / session / undo, and the
-     trade-closed stack) move up by --pop-lift when the nudge card would touch them; an open modal leaves room
+  /* Pop-ups share the screen (window.__stPopStack): the centre one (#toast: weekly rule / session / undo) moves up by --pop-lift when the nudge card would touch them; an open modal leaves room
      for the card below it; on a phone the card sits over the AI chat; the sound pill steps aside for anything. */
-  .toast, #st-live-note-host { margin-top: calc(-1 * var(--pop-lift, 0px)); }
+  .toast { margin-top: calc(-1 * var(--pop-lift, 0px)); }
   body.st-nudge-over .st-nudge { z-index: 12100; }
   body.st-nudge-modal .modal-bg.show { padding-bottom: var(--nudge-space, 32px); }
   body.st-nudge-modal .modal-bg.show .modal { max-height: min(90vh, calc(100vh - var(--nudge-space, 32px) - 32px - env(safe-area-inset-top, 0px))); }
@@ -6362,20 +6361,6 @@ try{if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacInt
      screen. The `.show` class triggers the entry. */
   .toast { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.92); opacity: 0; background: var(--text); color: var(--bg); padding: 14px 26px; font-size: var(--lb-10); font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1), opacity 220ms ease, top 260ms ease; z-index: 200; pointer-events: none; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35); }
   .toast.show { transform: translate(-50%, -50%) scale(1); opacity: 1; pointer-events: auto; }
-  /* Two things are allowed to sit dead-centre: this toast (weekly rule, undo) and the trade-close
-     notice in #st-live-note-host. On 2026-08-19 they fired together and the close notice landed
-     on top of the rule text. Neither should move for good — each is right on its own — so while a
-     close notice is on screen (body.st-live-note-open, set/cleared by _liveCloseNotice) the toast
-     steps DOWN below it, and steps back up when the last notice goes. */
-  /* The 72px this replaces was standing in for "half the notice + half the toast + a gap", and
-     both halves move: the host stacks a card per closed trade, and the rule card grows with the
-     rule text. At the sizes on 2026-09-03 it left ~5px - touching - and a second notice or a
-     two-line rule makes it negative.
-     Anchoring the toast's TOP below the host, instead of its centre below the host's centre, takes
-     the toast's own height out of the arithmetic: only the host needs measuring, and the notice
-     code sets --live-note-half whenever the stack changes. */
-  body.st-live-note-open .toast { top: calc(50% + var(--live-note-half, 28px) + 18px); transform: translate(-50%, 0) scale(0.92); }
-  body.st-live-note-open .toast.show { transform: translate(-50%, 0) scale(1); }
   /* Snackbar variant with inline action button (e.g. UNDO after a delete) */
   .toast.with-action { display: flex; align-items: center; gap: 18px; padding: 10px 10px 10px 26px; letter-spacing: 0.08em; font-size: var(--lb-10); }
   .toast.with-action .toast-msg { font-weight: 500; }
@@ -14877,8 +14862,7 @@ try {
   })();
 
   // Every pop-up shares the screen without covering another (27 Sep 2026). The nudge card sits at the bottom; the
-  // centre pop-ups (#toast: weekly rule / session / undo, and #st-live-note-host: the trades that just closed) sit
-  // mid-screen and already make room for each other. When the card would touch them, they move UP just enough
+  // centre pop-up (#toast: weekly rule / session / undo) sits mid-screen. When the card would touch it, it moves UP just enough
   // (--pop-lift), and on a short screen the card also drops toward the bottom edge (--nudge-bottom). An open modal
   // gets room below it instead of being covered. The AI chat and the notifications prompt (bottom-right) push the
   // card sideways; on a phone, where there is no room beside them, the card sits over them. The sound pill steps
@@ -14899,23 +14883,19 @@ try {
       const b = document.body, vh = window.innerHeight, vw = window.innerWidth, GAP = 12, TOP = 12;
       const nudge = document.querySelector('.st-nudge.show');
       const toast = document.querySelector('#toast.show');
-      const host = document.getElementById('st-live-note-host');
-      const notes = (host && host.childElementCount) ? host : null;
       const modal = document.querySelector('.modal-bg.show');
       const chatEl = document.getElementById('stchat');
       const chat = (chatEl && getComputedStyle(chatEl).display !== 'none') ? chatEl : null;
       const prompt = document.querySelector('.dcx-notif-prompt');
-      b.classList.toggle('st-pop-busy', !!(nudge || toast || notes || modal || chat || document.querySelector('#rule-backdrop.show')));
+      b.classList.toggle('st-pop-busy', !!(nudge || toast || modal || chat || document.querySelector('#rule-backdrop.show')));
       let lift = 0, bottom = null, space = 0, x = null, over = false;
       if (nudge) {
         const nh = nudge.offsetHeight, w = nudge.offsetWidth, safe = _popSafeBottom();
         const B0 = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--footer-gap')) || 80) + safe;
         const MINB = 16 + safe;
         let B = modal ? MINB : B0;
-        if (notes || toast) {
-          const hh = notes ? notes.offsetHeight : 0, th = toast ? toast.offsetHeight : 0;
-          const cTop = notes ? vh / 2 - hh / 2 : vh / 2 - th / 2;
-          const cBot = toast ? (notes ? vh / 2 + hh / 2 + 18 + th : vh / 2 + th / 2) : vh / 2 + hh / 2;
+        if (toast) {
+          const th = toast.offsetHeight, cTop = vh / 2 - th / 2, cBot = vh / 2 + th / 2;
           const need = cBot + GAP - (vh - B - nh);
           if (need > 0) {
             lift = Math.min(need, Math.max(0, cTop - TOP));
@@ -20005,7 +19985,6 @@ try {
         // Remember any ticket that was shown OPEN in the feed. A realtime close event flips the
         // chip closed (here) BEFORE the close-watcher runs, so its "is it still open?" guard would
         // otherwise swallow the close pop-up. This lets the watcher fire for a trade that WAS open.
-        try { if (!rows[k].closed) { (window.__stLiveEverOpen = window.__stLiveEverOpen || {})[k] = true; } } catch (e) {}
         // After the session: once the last running trade has closed, clear the closed rows the way
         // the session end used to, so they never show up under a later session today.
         try { if (!_isLiveUi() && rows[k].closed && !_hasOpen()) _dropClosed(); } catch (e) {}
@@ -55772,160 +55751,29 @@ ALL|Daylight Saving Time Shift|pol|N|2Y|||Clocks change in this country: its sch
   // The import PROMPT above is deliberately suppressed while a session is live. But the user
   // still wants to SEE a trade flip active -> Won/Lost the moment it closes, without refreshing.
   // So while a session is live, poll the inbox and, for any trade that's currently shown as
-  // OPEN in the live feed, flip its chip to the result + fire a brief non-blocking toast.
+  // OPEN in the live feed, flip its chip to the result.
   // We do NOT import here (that stays held until session end / the sync prompt).
-  // A trade-close notice that (a) shows on EVERY tab — a very high z-index so it's never buried under the
-  // community layout (normal toasts sit at z-index 200, far below the community, so they're invisible
-  // there), and (b) does NOT auto-dismiss: it stays until the user taps it to close. Multiple closes
-  // stack so none are missed.
-  // opts: { symbol, closedWord, result, kind }  — kind is 'Win' | 'Lose' | 'BE'.
-  // Styled to match the live-feed result chips (.stlf-res) and sit in the SCREEN CENTRE:
-  // a dark app card (bg-elev + border) with a result-coloured left accent and pill.
-  function _liveCloseNotice(opts) {
-    try { if (document.body.classList.contains('mentor-viewing')) return; } catch (e) {}
-    try {
-      opts = opts || {};
-      var host = document.getElementById('st-live-note-host');
-      if (!host) {
-        host = document.createElement('div');
-        host.id = 'st-live-note-host';
-        host.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2147483001;display:flex;flex-direction:column;gap:10px;align-items:center;max-width:94vw;pointer-events:none;';
-        document.body.appendChild(host);
-      }
-      // Half the stack's height, which is all the CSS needs to place the toast below it. Half
-      // rather than the full height because the host is centred on the viewport, so its bottom
-      // edge sits half its height below the centre line.
-      function _liveNoteMeasure() {
-        try {
-          var h = host.childElementCount ? host.offsetHeight : 0;
-          document.body.style.setProperty('--live-note-half', (h / 2) + 'px');
-        } catch (e) {}
-        try { window.__stPopStack && window.__stPopStack(); } catch (e) {}   // keep clear of a nudge card
-      }
-      // Result-based accent, mirroring the live-feed chips: Won → good/green, Lost → bad/red, BE → info/blue.
-      var k = opts.kind === 'Win' ? 'win' : opts.kind === 'Lose' ? 'lose' : 'be';
-      var accent = k === 'win' ? 'var(--good,#4ECD8B)' : k === 'lose' ? 'var(--bad,#E56767)' : 'var(--info,#60a5fa)';
-      var pillBg = k === 'win' ? 'rgba(78,205,139,0.16)' : k === 'lose' ? 'rgba(229,103,103,0.16)' : 'rgba(96,165,250,0.16)';
-      var icon = k === 'win' ? '✓' : k === 'lose' ? '✕' : '=';
-
-      var item = document.createElement('div');
-      item.setAttribute('role', 'status');
-      item.style.cssText = "pointer-events:auto;cursor:pointer;background:var(--bg-elev,#131217);border:1px solid var(--border-2,#332F3C);border-left:4px solid " + accent + ";border-radius:var(--radius-card,12px);box-shadow:0 24px 64px rgba(0,0,0,0.7);display:flex;align-items:center;gap:16px;padding:16px 18px 16px 20px;max-width:94vw;opacity:0;transform:scale(0.96);transition:opacity 200ms ease,transform 200ms ease;";
-
-      var left = document.createElement('span');
-      left.style.cssText = 'display:inline-flex;align-items:baseline;gap:9px;min-width:0;';
-      var symEl = document.createElement('span');
-      symEl.textContent = opts.symbol || '';
-      symEl.style.cssText = "font-family:'AppNum','DM Mono',monospace;font-size:14px;letter-spacing:0.1em;text-transform:uppercase;color:var(--text,#F4F3F6);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
-      var closedEl = document.createElement('span');
-      closedEl.textContent = opts.closedWord || '';
-      closedEl.style.cssText = "font-family:'AppNum','DM Mono',monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:var(--text-dim,#888);white-space:nowrap;";
-      left.appendChild(symEl); if (opts.closedWord) left.appendChild(closedEl);
-
-      var pill = document.createElement('span');
-      pill.style.cssText = "display:inline-flex;align-items:center;gap:6px;font-family:'AppNum','DM Mono',monospace;font-size:13px;letter-spacing:0.08em;text-transform:uppercase;font-weight:600;padding:6px 12px;border-radius:8px;color:" + accent + ";background:" + pillBg + ";white-space:nowrap;flex:none;";
-      var ic = document.createElement('span');
-      ic.textContent = icon;
-      ic.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;font-weight:700;line-height:1;font-size:' + (k === 'be' ? '18px' : '14px') + ';';
-      var wordEl = document.createElement('span'); wordEl.textContent = opts.result || '';
-      pill.appendChild(ic); pill.appendChild(wordEl);
-
-      var x = document.createElement('span');
-      x.textContent = '×'; x.setAttribute('aria-label', 'Close');
-      x.style.cssText = 'font-size:18px;line-height:1;color:var(--text-dim,#888);flex:none;margin-left:2px;';
-
-      item.appendChild(left); item.appendChild(pill); item.appendChild(x);
-      function close() { item.style.opacity = '0'; item.style.transform = 'scale(0.96)'; setTimeout(function () { try { item.remove(); } catch (e) {} try { if (!host.childElementCount) document.body.classList.remove('st-live-note-open'); _liveNoteMeasure(); } catch (e) {} }, 220); }
-      item.addEventListener('click', close);
-      host.appendChild(item);
-      try { document.body.classList.add('st-live-note-open'); } catch (e) {}   // tells the centre toast to step aside
-      _liveNoteMeasure();   // the stack just grew
-      requestAnimationFrame(function () { item.style.opacity = '1'; item.style.transform = 'scale(1)'; });
-      // NO auto-dismiss timer — persists until the user taps it (per request).
-    } catch (e) {}
-  }
-  /* Which closes have already been announced. In memory alone this emptied on every page load,
-     so the same trade could announce again after a refresh - and, with the recency gate below,
-     would still be inside its window. Persisted and pruned at 24h so "announced once" means once.
-     Wrapped throughout: localStorage throws outright in some contexts (private windows, blocked
-     site data) and a notification is never worth breaking the close-watcher for. */
-  var _LIVE_SEEN_KEY = 'st_live_closed_seen';
-  var _liveClosedSeen = (function () {
-    try {
-      var raw = localStorage.getItem(_LIVE_SEEN_KEY);
-      var obj = raw ? JSON.parse(raw) : {};
-      if (!obj || typeof obj !== 'object') return {};
-      var cut = Date.now() - 86400000, out = {};
-      for (var k in obj) { if (typeof obj[k] === 'number' && obj[k] > cut) out[k] = obj[k]; }
-      return out;
-    } catch (e) { return {}; }
-  })();
-  function _liveMarkSeen(tk) {
-    _liveClosedSeen[tk] = Date.now();
-    try { localStorage.setItem(_LIVE_SEEN_KEY, JSON.stringify(_liveClosedSeen)); } catch (e) {}
-  }
-  /* "Just closed" needs a definition, and there was not one. The watcher polls every 20s, so a
-     real close is announced within a poll; 15 minutes is slack for the app being reopened a few
-     minutes into a session. isSessionLive() already gates the caller, so a close that happened
-     OUTSIDE session hours can no longer be announced at all - which is the case that misfired.
-     An undateable close_time counts as not recent: staying quiet is the safer half. */
-  var _LIVE_CLOSE_FRESH_MS = 15 * 60 * 1000;
-  function _liveCloseIsRecent(closeTime) {
-    try {
-      var t = new Date(closeTime).getTime();
-      if (!isFinite(t)) return false;
-      return (Date.now() - t) <= _LIVE_CLOSE_FRESH_MS;
-    } catch (e) { return false; }
-  }
+  // The centre "EURUSD closed · Lost" card that came with it is gone since 29 Dec 2026 (Nestor: "do i still need these if i have the
+  // nudges? i find them annoying"): the trade alerts (__stNudge tr_*) say a target, a stop, a break-even or a partial, with the money.
   function _liveCloseWatch() {
     try {
       if (!window.__stLive || typeof window.__stLive.isOpen !== 'function') return;
-      // While the session is live - or while any box still shows a trade running, which is what a
-      // trade held past the session end looks like. Gating on the session alone left such a box
+      // While any box shows a trade running, in the session or held past its end. Gating on the session alone left such a box
       // saying ACTIVE for hours after the trade closed (18 Sep: closed 12:16, session ended 10:00).
-      var _live = (typeof isSessionLive === 'function' && isSessionLive());
-      var _anyOpen = (typeof window.__stLive.hasOpen === 'function' && window.__stLive.hasOpen());
-      if (!_live && !_anyOpen) return;
-      /* Every row below is ignored unless its trade is showing open here or was shown open earlier and has not been
-         announced yet. With neither, the download can change nothing - and it used to run every 20 seconds through
-         the whole session window, trade or no trade. */
-      var _waiting = false;
-      try { var _eo = window.__stLiveEverOpen || {}; for (var _k in _eo) { if (_eo[_k] && !_liveClosedSeen[_k]) { _waiting = true; break; } } } catch (e) { _waiting = true; }
-      if (!_anyOpen && !_waiting) return;
+      if (!(typeof window.__stLive.hasOpen === 'function' && window.__stLive.hasOpen())) return;
       if (!window.STCloud || typeof window.STCloud.pullInbox !== 'function') return;
       Promise.resolve(window.STCloud.pullInbox()).then(function (res) {
         if (!res || res.error) return;
         (res.data || []).forEach(function (r) {
           if (!r || r.ticket == null || !r.close_time) return;   // only rows the EA has closed
-          var tk = String(r.ticket);
-          var _isOpen = window.__stLive.isOpen(r.ticket);
-          if (!_isOpen && !((window.__stLiveEverOpen || {})[tk])) return;   // fire for trades shown active NOW or earlier this session (a realtime close flips the chip closed before this runs)
+          if (!window.__stLive.isOpen(r.ticket)) return;
           var dir = /^(sell|short)/.test(String(r.direction || '').toLowerCase()) ? 'short' : 'long';
           /* A box still showing ACTIVE for a trade the EA has reported closed is wrong however late
              that report came - and it comes late whenever the PC slept through the close: MT5 was
-             not running to send it, and the EA's history scan sends it on wake, hours on. So the
-             flip is NOT gated on recency; only the "just closed" notice below is. The leftover
+             not running to send it, and the EA's history scan sends it on wake, hours on. The leftover
              live_trades row goes too, or the next reload would seed the box as active again. */
-          if (_isOpen) {
-            try { window.__stLive.upsert({ ticket: r.ticket, direction: dir, pnl: r.pnl, closed_at: r.close_time, symbol: r.symbol }); } catch (e) {}
-            try { if (window.__stLiveDeleteRow) window.__stLiveDeleteRow(r.ticket); } catch (e) {}
-          }
-          if (_liveClosedSeen[tk]) return;                       // announced once, across reloads
-          try { if (window.__stLive.isCopy && window.__stLive.isCopy(tk)) { _liveMarkSeen(tk); return; } } catch (e) {}   // a copy: the idea's own close says it
-          if (!_liveCloseIsRecent(r.close_time)) return;          // closed long ago - not news
-          _liveMarkSeen(tk);
-          // Brief, non-blocking notice — no import modal.
-          try {
-            var net = parseFloat(r.pnl) || 0;
-            var acc = (typeof getActiveAccount === 'function') ? getActiveAccount() : null;
-            // With its copies, each judged by its own size - as the box says it (29 Sep 2026).
-            var out = (window.__stLive && window.__stLive.resultFor) ? window.__stLive.resultFor(tk, net) : null;
-            if (!out) out = (typeof classifyNetResult === 'function') ? classifyNetResult(net, acc) : (Math.abs(net) < 0.005 ? 'BE' : (net > 0 ? 'Win' : 'Lose'));
-            var es = document.documentElement.lang === 'es';
-            var word = out === 'Win' ? (es ? 'Ganada' : 'Won') : out === 'Lose' ? (es ? 'Perdida' : 'Lost') : 'BE';
-            var sym = r.symbol || (es ? 'Operación' : 'Trade');
-            _liveCloseNotice({ symbol: sym, closedWord: (es ? 'cerrada' : 'closed'), result: word, kind: out });
-          } catch (e) {}
+          try { window.__stLive.upsert({ ticket: r.ticket, direction: dir, pnl: r.pnl, closed_at: r.close_time, symbol: r.symbol }); } catch (e) {}
+          try { if (window.__stLiveDeleteRow) window.__stLiveDeleteRow(r.ticket); } catch (e) {}
         });
       }).catch(function () {});
     } catch (e) {}
@@ -86090,7 +85938,6 @@ body.st-tour-on .tab.active{background:transparent !important;border-color:#2a2a
                '#sthc-bg, .stsc, .stsc-sheetbg, .stdm-modal, .dcx-img, .dcx-view, #stchat-lb, #stchat-confirm, .rotate-gate';
   function busy(){
     try{ if(document.getElementById('ft-call')) return true; }catch(e){}
-    try{ var nh=document.getElementById('st-live-note-host'); if(nh && nh.childElementCount) return true; }catch(e){}
     var l=document.querySelectorAll(BUSY_SEL);
     for(var i=0;i<l.length;i++){ var e=l[i], cs; try{ cs=getComputedStyle(e); }catch(x){ continue; }
       if(!cs || cs.display==='none' || cs.visibility==='hidden' || parseFloat(cs.opacity||'1')<0.05) continue;
