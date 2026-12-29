@@ -169,14 +169,17 @@
     rows.push({ id: 'r6', login: 1530000006, server: 'FTMO-Demo', status: 'pending', app_trading: true, created_at: new Date().toISOString() }); prof.cloud_extra = 1;
     await W(3100); window.__stMt5c.clLoad(); await W(400);
     document.getElementById('sacc-add-open').click(); await W(150); if (document.getElementById('sacc-add-wrap').hidden) { document.getElementById('sacc-add-open').click(); await W(200); }
-    ok('...now "4 of 4 in use (3 with your plan, 1 extra at £3 a month each)"', /4 of 4 in use \(3 with your plan, 1 extra at £3 a month each\)/.test(pl()) && !document.querySelector('[data-sacc-extra="remove"]'), pl());
+    ok('...now "4 of 4 in use (3 with your plan, 1 extra at £3 a month each)"', /4 of 4 in use \(3 with your plan, 1 extra at £3 a month each\)/.test(pl()) && document.querySelector('[data-sacc-extra="remove"]').disabled, pl());
+    var xr = document.getElementById('sacc-xrow'); ok('the extra place shows under the accounts, outside the Add form, and says how to stop paying while all are in use', !xr.hidden && xr.offsetHeight > 0 && !xr.closest('#sacc-add-wrap') && /1 extra cloud place · £3 a month/.test(xr.textContent) && /Remove from the cloud/.test(xr.textContent), xr.textContent);
     rows.pop(); await W(3100); window.__stMt5c.clLoad(); await W(400);
     var rmx = function () { return document.querySelector('[data-sacc-extra="remove"]'); };
-    ok('one account removed: the extra place can go ("Remove an extra place")', !!rmx() && /3 of 4 in use/.test(pl()), pl());
+    document.getElementById('sacc-add-wrap').hidden = true; ok('one account removed: the extra place can go, with the Add form closed', !!rmx() && rmx().offsetHeight > 0 && !rmx().disabled && /3 of 4 in use/.test(pl()), pl());
     rmx().click(); await W(150);
     ok('...pressed once: "Press again to remove it", nothing sent', /Press again/.test(rmx().textContent) && invokes.length === 1);
+    invokeRes.push({ ok: false, error: 'offline' }); rmx().click(); await W(300); ok('billing not reached: said beside the button, the place stays', /Billing can/.test(xr.textContent) && !rmx().disabled, xr.textContent);
+    rmx().click(); await W(150); invokes.pop();
     invokeRes.push({ ok: true, extra: 0 }); rmx().click(); await W(500);
-    ok('...pressed again: cloud-extra (remove), and the line is back to 3 of 3', invokes.length === 2 && invokes[1][1].op === 'remove' && /3 of 3 in use/.test(pl()), [invokes[1], pl()]);
+    ok('...pressed again: cloud-extra (remove), and the line is back to 3 of 3', invokes.length === 2 && invokes[1][1].op === 'remove' && /3 of 3 in use/.test(pl()) && xr.hidden, [invokes[1], pl()]); document.getElementById('sacc-add-wrap').hidden = false;
     failLimit = true; f('login').value = '1530000007'; f('server').value = 'FTMO-Demo'; f('pw').value = DUMMY; ac = document.getElementById('sacc-addcloud'); ac.querySelector('[data-sacc-ago]').click();
     for (i = 0; i < 40 && !ac.querySelector('[data-sacc-extra="add"]'); i++) await W(100);
     invokeRes.push({ ok: false, error: 'no_active_subscription' }); ac.querySelector('[data-sacc-extra="add"]').click(); await W(500);

@@ -1088,6 +1088,9 @@ try{if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacInt
   .mt5c-ask-list { display: flex; flex-direction: column; gap: 8px; }
   .mt5c-ask-list .mt5c-btn { width: 100%; justify-content: flex-start; height: 40px; }
   .mt5c-ask-hint { font: 12px/1.5 Inter, system-ui, sans-serif; color: var(--text-dim); margin: 14px 0 0; }
+  .sacc-xrow[hidden] { display: none !important; }
+  .sacc-xrow b { color: var(--text); font-weight: 600; }
+  .sacc-xrow button:disabled { opacity: .45; cursor: default; }
   .fl .modal-actions { gap: 10px; }
   .fl .mt5c-ask-hint { margin-top: 6px; }
   .fl .fl-l + .mt5c-ask-hint { margin-top: 14px; }
@@ -8995,6 +8998,7 @@ try {
       <div class="set-h"><span data-i18n="settings.your_accounts">Your accounts</span> <small class="sacc-h-sub" id="sacc-h-sub"></small></div>
       <div class="set-card sacc-card"><div id="settings-accounts-list"><!-- Filled by renderSettingsAccountsList() --></div>
         <div class="sacc-addrow"><span id="sacc-add-txt"></span><button type="button" class="settings-btn sacc-add-btn" id="sacc-add-open"></button></div>
+        <div class="sacc-addrow sacc-xrow" id="sacc-xrow" hidden></div>
       </div>
       <div id="sacc-add-wrap" hidden>
       <div class="set-h" data-i18n="settings.add_account_h">Add an account</div>
@@ -82338,15 +82342,23 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
   // Cloud places for a paid member: how many are used, and an extra one removable while it is free (pressed twice)
   var XP = { sure: false, busy: false };
   function placePrice() { var p = window.__stMt5c.places(); return p.yearly ? T('£30 a year', '30 £ al año') : T('£3 a month', '3 £ al mes'); }
+  // an extra place the member pays for, under the accounts where it is always seen (29 Dec 2026, Nestor: "the users definately need to be able to
+  // remove the space if they want to"); the button was only in the closed + Add account form. Nothing asks them to: it just stays there.
+  function extraRow(p) { var el = document.getElementById('sacc-xrow'); if (!el) return;
+    if (!p || !p.paid || p.free || !(p.extra > 0) || window.__MV || trialPlan() || window.__stMt5c.adm()) { el.hidden = true; el.innerHTML = el._h = ''; XP.err = ''; return; }
+    var all = p.included + p.extra, can = p.used < all, sub = XP.err || (can ? T('Not using it? Remove it and you stop paying for it. The unused days come off your next bill.', '¿No la usas? Quítala y dejas de pagarla. Los días sin usar se descuentan de tu próxima factura.')
+      : T('All your places are in use. To stop paying for one, first open an account and press Remove from the cloud.', 'Todas tus plazas están en uso. Para dejar de pagar una, abre antes una cuenta y pulsa Quitar de la nube.'));
+    var h = '<span><b>' + esc(p.extra === 1 ? T('1 extra cloud place · ', '1 plaza extra en la nube · ') + placePrice() : T(p.extra + ' extra cloud places · ', p.extra + ' plazas extra en la nube · ') + placePrice() + T(' each', ' cada una')) + '</b><br><span' + (XP.err ? ' class="sacc-dn"' : '') + '>' + esc(sub) + '</span></span>'
+      + '<button type="button" class="settings-btn" data-sacc-extra="remove"' + (can && !XP.busy ? '' : ' disabled') + '>' + (XP.busy ? T('Removing…', 'Quitando…') : XP.sure ? T('Press again to remove it', 'Pulsa otra vez para quitarla') : T('Remove an extra place', 'Quitar una plaza extra')) + '</button>';
+    el.hidden = false; if (el._h !== h) { el.innerHTML = h; el._h = h; } }
   function placesFill() {
+    var p = null; try { p = window.__stMt5c.places(); } catch (e) {} extraRow(p);
     var el = document.querySelector('[data-sacc-places]'); if (!el) return;
-    var p = null; try { p = window.__stMt5c.places(); } catch (e) {}
     if (!p || !p.paid || p.free || trialPlan() || window.__stMt5c.adm()) { el.hidden = true; return; }
     var all = p.included + p.extra;
     el.hidden = false;
     el.innerHTML = esc(T('Cloud places: ' + p.used + ' of ' + all + ' in use', 'Plazas en la nube: ' + p.used + ' de ' + all + ' en uso'))
-      + (p.extra ? esc(T(' (' + p.included + ' with your plan, ' + p.extra + ' extra at ' + placePrice() + ' each)', ' (' + p.included + ' con tu plan, ' + p.extra + ' extra a ' + placePrice() + ' cada una)')) : '')
-      + (p.extra && p.used < all ? ' <button type="button" class="settings-btn sacc-xp" data-sacc-extra="remove">' + (XP.busy ? T('Removing…', 'Quitando…') : XP.sure ? T('Press again to remove it', 'Pulsa otra vez para quitarla') : T('Remove an extra place', 'Quitar una plaza extra')) + '</button>' : '');
+      + (p.extra ? esc(T(' (' + p.included + ' with your plan, ' + p.extra + ' extra at ' + placePrice() + ' each)', ' (' + p.included + ' con tu plan, ' + p.extra + ' extra a ' + placePrice() + ' cada una)')) : '');
   }
   function extraWhy(d) {
     return d.error === 'no_active_subscription' ? T('Extra places go on a card subscription. Your plan was set up for you: message the admin to add one.', 'Las plazas extra van en una suscripción con tarjeta. Tu plan te lo activamos nosotros: escribe al admin para añadir una.')
@@ -82598,9 +82610,9 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e
       var xop = b.getAttribute('data-sacc-extra'), xer = document.querySelector('[data-sacc-aerr]');
       if (XP.busy) return;
       if (xop === 'remove' && !XP.sure) { XP.sure = true; placesFill(); setTimeout(function () { if (XP.sure) { XP.sure = false; placesFill(); } }, 5000); return; }
-      XP.busy = true; XP.sure = false; b.disabled = true; b.textContent = xop === 'add' ? T('Adding a place…', 'Añadiendo una plaza…') : T('Removing…', 'Quitando…');
-      window.__stMt5c.extra(xop).then(function (d) { XP.busy = false; placesFill();
-        if (!d.ok) { if (xer) { xer.hidden = false; xer.textContent = extraWhy(d); } return; }
+      XP.busy = true; XP.sure = false; XP.err = ''; b.disabled = true; b.textContent = xop === 'add' ? T('Adding a place…', 'Añadiendo una plaza…') : T('Removing…', 'Quitando…');
+      window.__stMt5c.extra(xop).then(function (d) { XP.busy = false; if (!d.ok && xop === 'remove') XP.err = extraWhy(d); placesFill();
+        if (!d.ok) { if (xop === 'add' && xer) { xer.hidden = false; xer.textContent = extraWhy(d); } return; }
         if (xop === 'add') { if (xer) { xer.hidden = true; xer.textContent = ''; } var go = document.querySelector('[data-sacc-ago]'); if (go) go.click(); }   // the place is there: add the account now
       }); return; }
     b = tg.closest('[data-sacc-cloudfor]');
