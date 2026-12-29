@@ -24,9 +24,8 @@
     await W(200);
     var cards = Array.prototype.slice.call(hub.querySelectorAll('.vault-hub-card')), rc = cards.map(function (c) { return c.getBoundingClientRect(); });
     var bt = cards.map(function (c) { return Math.round(c.querySelector('.vh-go').getBoundingClientRect().top); });
-    // Media Vault before it opens (a member, as here): "Coming soon" only - no figures, no button (Nestor, 15 Oct 2026)
-    ok('two boxes in one row, the same size, four figures on the Academy (Back Testing left for the Charts tab as Replay, 19 Oct 2026)', cards.length === 2 && !hub.querySelector('[data-hub="practice"]') && Math.round(rc[0].top) === Math.round(rc[1].top) && Math.abs(rc[0].height - rc[1].height) < 1 && Math.abs(rc[0].width - rc[1].width) < 1 && cards.slice(1).every(function (c) { return c.querySelectorAll('.vh-t').length === 4; }), rc.map(function (r) { return Math.round(r.top) + '/' + Math.round(r.height); }).concat(bt));
-    ok('Media Vault says Coming soon to a member: no counts, no button', cards[0].querySelectorAll('.vh-t').length === 0 && /Coming soon/i.test(cards[0].textContent) && getComputedStyle(cards[0].querySelector('.vh-go')).display === 'none', cards[0].textContent.replace(/\s+/g, ' ').slice(0, 120));
+    // the Media Vault is Nestor's alone since 29 Dec 2026: a member has the Academy's box only (mediavault_e2e.js)
+    ok('a member has one box, the Academy, with its four figures and button (Media Vault hidden; Back Testing is Replay in Charts)', cards[0].getBoundingClientRect().width === 0 && rc[1].width > 0 && !hub.querySelector('[data-hub="practice"]') && cards[1].querySelectorAll('.vh-t').length === 4 && !!cards[1].querySelector('.vh-go'), [rc[0].width, rc[1].width]);
     ok('no Members area strip over the boxes', getComputedStyle(document.querySelector('.vault-hero')).display === 'none');
 
     var P = window.__stPractice;
