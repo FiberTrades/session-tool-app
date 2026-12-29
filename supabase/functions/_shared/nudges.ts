@@ -230,6 +230,9 @@ const T: Record<string, [string, string]> = {
   tr_sl: ["Stop hit on your {SYM} {SIDE}: {PNL}{X}.", "Stop alcanzado en tu operación {SIDEF} de {SYM}: {PNL}{X}."],
   tr_beout: ["Out at break-even on your {SYM} {SIDE}: {PNL}.", "Fuera en break-even en tu operación {SIDEF} de {SYM}: {PNL}."],
   tr_slp: ["Stopped out in profit on your {SYM} {SIDE}: {PNL}{X}.", "Tu operación {SIDEF} de {SYM} tocó el stop con beneficio: {PNL}{X}."],
+  // closed by hand, from the app or by the EA (29 Dec 2026, Nestor: "can we create nudges for manually closed trades"); a margin stop-out
+  tr_closed: ["Your {SYM} {SIDE} is closed: {PNL}{X}.", "Tu operación {SIDEF} de {SYM} está cerrada: {PNL}{X}."],
+  tr_so: ["Your broker closed your {SYM} {SIDE} for low margin: {PNL}{X}.", "Tu bróker ha cerrado tu operación {SIDEF} de {SYM} por falta de margen: {PNL}{X}."],
   w_pips: ["pips", "pips"], w_points: ["points", "puntos"],
   tr_trail: ["Stop trailed to +{R}R on your {SYM} {SIDE} — {M} locked in.", "Stop movido a +{R}R en tu operación {SIDEF} de {SYM}: {M} asegurados."],
   tr_trail_nr: ["Stop trailed on your {SYM} {SIDE} — {M} locked in.", "Stop movido en tu operación {SIDEF} de {SYM}: {M} asegurados."],
@@ -805,7 +808,7 @@ function accCurOf(ctx: Ctx, me: Row): string { try { const a = accountFor(ctx, m
 // lands a moment after the close), only for a target or a stop in profit
 async function closeExtra(admin: Any, ctx: Ctx, me: Row, rule: string, pnl: number): Promise<string> {
   const es = esOf(ctx.j), r0 = Number(me.risk0) || 0, bits: string[] = [];
-  if (r0 > 0 && rule !== "tr_beout") { const r = pnl / r0; bits.push((r >= 0 ? "+" : "−") + Math.abs(r).toFixed(1) + "R"); }
+  if (r0 > 0 && rule !== "tr_beout" && !(rule === "tr_closed" && Math.abs(pnl / r0) < 0.05)) { const r = pnl / r0; bits.push((r >= 0 ? "+" : "−") + Math.abs(r).toFixed(1) + "R"); }
   if (rule === "tr_tp" || rule === "tr_slp") {
     let row: Any = null;
     for (let i = 0; i < 2 && !row; i++) {
@@ -824,7 +827,9 @@ export function closeAlert(ctx: Ctx, me: Row): string | null {
   if (why === "fol") return "tr_fol";                // EA 9.18: opened on a Follow account, closed
   if (why === "tp") return "tr_tp";
   if (why === "pc") return "tr_pcend";                // the partial-close ladder took the last of it
-  if (why !== "sl") return null;                     // closed by hand or by the EA: you did it, no alert
+  if (why === "so") return "tr_so";                   // the broker's margin stop-out
+  if (why === "manual" || why === "ea" || why === "other") return "tr_closed";   // by hand, from the app or by the EA (29 Dec 2026)
+  if (why !== "sl") return null;                     // no reason sent
   const res = resultOf(pnl, accountFor(ctx, me.login), ctx.j);
   if (res === "Lose") return "tr_sl";
   if (res === "BE") return "tr_beout";
