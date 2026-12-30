@@ -6,7 +6,7 @@
 //  their headlines in one without permission. These publish their own releases for anyone to use, naming the source:
 //    Federal Reserve, US Census Bureau, BEA, US Trade Representative, White House (US government work), ECB (free use, source cited).
 //  FinancialJuice (30 Dec 2026): a news company, in with its permission (Nestor asked them, they said yes). Its headlines stay in its own words,
-//  under its name, linked to its page; the AI only picks them and puts them into Spanish. Read every 75 seconds: its limit is one a minute.
+//  under its name, linked to its page; all of them, no AI; the app translates them for Spanish members with the free translator Community uses. Read every 75 seconds: its limit is one a minute.
 //  The Bank of England is left out: commercial reuse needs its permission. Its rate decisions arrive through the economic calendar.
 //
 //  st_minute_tick posts here every minute (every five at the weekend); the Fed and the ECB are then read four times a minute. New items go to Claude (Haiku) once, in one call: does it move a
@@ -31,8 +31,11 @@ const FRESH_MS = 24 * 3600_000;                                   // older than 
 const MAX_ASK = 12;
 const FJ = "FinancialJuice";
 const FJ_MS = 20 * 60_000;                                        // a wire's headline older than this is no longer news
-// its daily tables, auctions, fixings and closes: never a line, and no reason to ask the AI
-const FJ_SKIP = /Interest Rate Probabilit|Implied Volatility|Correlation Matrix|Currency Strength|Options? Expir|\b(MOC|MOO) Imbalance|Fear and Greed|\bsettles? at\b|FJElite|\bAuction\b|Bid-to-Cover|High Yield Actual|\bbills on\b|reverse repo|midpoint|financing rate|Effective Fed Funds|^Fed bids|Redbook|^China(?:'s|’s)? (?:state planner|NDRC)|^(?:Swiss|Russian?|S\.? ?Korean?|South Korean?|Korea|Finnish|Swedish|Norwegian|Danish|Turkish|Indian?|Brazil(?:ian)?|Mexic(?:o|an)|Taiwan) .*\b(?:Actual|PMI|GDP|CPI|output|retail sales|KOF)\b/i;
+// Every headline goes on, none picked by AI (Nestor, 30 Dec 2026: "just show all the news instead of using AI to pick"). Only its picture posts
+// stay out: a chart or table whose title says nothing without the picture.
+const FJ_SKIP = /^(?:\S+ Interest Rate Probabilities|.*Implied Volatility|\d+-Day Correlation Matrix|Currency Strength Chart\b.*|.*FX Options? Expir\w+|MO[CO] Imbalance|US [\w-]+ (?:Note|Bond|Bill) Auction|.*- FJElite)$/i;
+// what is announced across the whole bar and stays half an hour, by plain words
+const FJ_BIG = /\b(?:Fed|FOMC|ECB|BoE|BoJ|SNB|BoC|RBA|RBNZ)\b.*\b(?:raises?|cuts?|hikes?|holds?|leaves?|keeps?|unchanged)\b|rate decision|non-?farm|\bNFP\b|\btariffs?\b|\bmissiles?\b|air ?strikes?|\battack(?:s|ed)?\b|\bexplosions?\b|\bceasefire\b|\binva(?:sion|des?)\b|\bprojectile\b|declares? war/i;
 
 type Feed = { src: string; url: string; every: number; quick?: boolean };
 type Item = { guid: string; src: string; title: string; body: string; url: string; at: string };
@@ -80,11 +83,18 @@ async function run(dry: boolean, hours: number, quick = false, turn = 0) {
   }
   const skip = items.filter((i) => i.src === FJ && FJ_SKIP.test(i.title));
   items = items.filter((i) => !skip.includes(i));
-  if (skip.length && !dry) await admin.from("squawk_lines").upsert(skip.map((i) => ({ guid: i.guid, src: i.src, title: i.title.slice(0, 300), url: i.url, at: i.at, keep: false, hot: false, en: "", es: "" })), { onConflict: "guid", ignoreDuplicates: true });
+  const wire = items.filter((i) => i.src === FJ); items = items.filter((i) => i.src !== FJ);
+  const own = wire.map((i) => ({ guid: i.guid, src: i.src, title: i.title.slice(0, 300), url: i.url, at: i.at, keep: true, hot: FJ_BIG.test(i.title), en: i.title.slice(0, 260), es: "" }))
+    .concat(skip.map((i) => ({ guid: i.guid, src: i.src, title: i.title.slice(0, 300), url: i.url, at: i.at, keep: false, hot: false, en: "", es: "" }))).sort((a, b) => a.at < b.at ? -1 : 1);
+  if (dry && hours) return { fresh: own.length, errors, rows: own };
+  if (own.length && !dry) {
+    const { error } = await admin.from("squawk_lines").upsert(own, { onConflict: "guid", ignoreDuplicates: true });
+    if (error) console.error("[squawk] wire", error.message); else if (wire.length) await tell();
+  }
   if (!dry && !quick && min % 360 === 0) await admin.from("squawk_lines").delete().lt("created_at", new Date(now - 14 * 86400_000).toISOString());
-  if (!items.length) return { fresh: 0, errors };
+  if (!items.length) return { fresh: own.length, kept: wire.length, errors };
   items.sort((a, b) => a.at < b.at ? -1 : 1);
-  const batch = items.slice(dry && hours ? -30 : -MAX_ASK), r = await judge(batch);
+  const batch = items.slice(-MAX_ASK), r = await judge(batch);
   const rows = batch.map((i, n) => {
     const v = r.lines[n];
     return { guid: i.guid, src: i.src, title: i.title.slice(0, 300), url: i.url, at: i.at, keep: v.keep, hot: v.hot, en: v.en, es: v.es };
@@ -135,7 +145,6 @@ async function read(f: Feed, now: number, back = 0): Promise<{ src: string; item
 type Line = { keep: boolean; hot: boolean; en: string; es: string };
 const none: Line = { keep: false, hot: false, en: "", es: "" };
 function byRule(i: Item): Line {
-  if (i.src === FJ) { const k = /\b(Fed|FOMC|ECB|BoE|Trump|US|UK|Eurozone)\b.*\b(rates?|hike|cut|tariffs?|CPI|PCE|payrolls|GDP)\b/i.test(i.title); return k ? { keep: true, hot: false, en: i.title.slice(0, 170), es: i.title.slice(0, 170) } : none; }
   const s = i.title, hot = /FOMC statement|monetary policy decision|rate decision/i.test(s);
   const keep = hot || i.src === "US Census Bureau" || /minutes of the federal open market|economic projections|monetary policy|personal income and outlays|\bGDP\b|tariff|imports/i.test(s);
   const t = (i.src === "US Census Bureau" && i.body ? s + ": " + i.body : s).slice(0, 150);
@@ -156,18 +165,12 @@ async function judge(items: Item[]): Promise<{ lines: Line[]; error?: string }> 
     "- en: one plain English headline of at most 14 words, starting with who (Fed, ECB, White House, US ...). Use ONLY what the title and summary say. " +
     "Never add a figure, a name, a direction or a market reaction that is not there. Keep the figures given, with the period they are for. No full stop.\n" +
     "- es: the same line in natural Spanish.\n" +
-    "Items from [FinancialJuice] are a fast news wire with hundreds of lines a day. Be strict: keep only what would make a trader of EUR/USD, GBP/USD, gold, " +
-    "US indices or oil look up at once: Fed, ECB, BoE or BoJ officials on rates or policy, a top US, Eurozone, German, French or UK figure (inflation, jobs, GDP, PMI, ISM, retail sales, " +
-    "confidence), Trump or the White House on trade, tariffs, the Fed or war, an attack, escalation or ceasefire that touches oil or major powers, OPEC decisions, US crude stocks. " +
-    "Always false: data of any other country (Switzerland, Russia, Korea, Finland, China ...) unless it is a central bank's rate decision, China's spending and planning announcements, company news, emerging-market officials, price levels and moves, analysts' views, schedules, diplomacy without a decision, and a follow-up that adds little to another item in the list. " +
-    "For these items set en to \"\" (the original wording is kept) and write es as a faithful translation; in a line like \"US CPI YoY Actual 3.1% (Forecast 2.9%, Previous 3.0%)\" " +
-    "es is \"IPC interanual de EE. UU. Actual 3.1% (Previsión 2.9%, Anterior 3.0%)\", figures and those three words unchanged.\n" +
     'Return ONLY a JSON array with one object per item, in order: [{"n":0,"keep":true,"hot":false,"en":"...","es":"..."}]. For keep false leave en and es empty.';
   try {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 40_000);
     const resp = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", signal: ctl.signal, headers: { "content-type": "application/json", "x-api-key": ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: MODEL, max_tokens: 3200, system, messages: [{ role: "user", content: list }] }),
+      body: JSON.stringify({ model: MODEL, max_tokens: 2200, system, messages: [{ role: "user", content: list }] }),
     });
     const data: Any = await resp.json(); clearTimeout(timer);
     if (!resp.ok) return { lines: rule, error: data?.error?.message || "HTTP " + resp.status };
@@ -179,10 +182,6 @@ async function judge(items: Item[]): Promise<{ lines: Line[]; error?: string }> 
       const x = arr.find((y) => Number(y?.n) === n);
       if (!x) return rule[n];
       if (x.keep !== true) return none;
-      if (it.src === FJ) {   // their words as they are; a translation with a figure they do not have is not used
-        const own = it.title.slice(0, 220), tr = String(x.es || "").trim().slice(0, 260), has = new Set(nums(it.title));
-        return { keep: true, hot: x.hot === true, en: own, es: tr && !nums(tr).some((v) => !has.has(v)) ? tr : own };
-      }
       const en = String(x.en || "").trim().slice(0, 170), es = String(x.es || "").trim().slice(0, 190);
       // a figure the source does not have is made up: the source's own title instead
       const src = new Set(nums(it.title + " " + it.body));
