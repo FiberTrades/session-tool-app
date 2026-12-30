@@ -13,6 +13,7 @@
       { id: 2, src: 'Federal Reserve', url: 'https://www.federalreserve.gov/x', at: iso(now - 50 * 60000), created_at: iso(now - 49 * 60000), hot: false, en: 'Fed releases <b>minutes</b> of the October meeting', es: 'La Fed publica las actas de octubre' },
       { id: 1, src: 'ECB', url: 'javascript:alert(1)', at: iso(now - 3 * 3600000), created_at: iso(now - 3 * 3600000), hot: false, en: 'ECB keeps its rates unchanged', es: 'El BCE mantiene los tipos' }];
     var real = window.__stSB.from.bind(window.__stSB);
+    try { localStorage.removeItem('st_sq_gone'); } catch (e) {}
     data.settings.squawkIntro = 1;   // the introduction has its own checks at the end
     window.__stSB.from = function (t) { if (t !== 'squawk_lines') return real(t); var min = 0, q = { select: function () { return q; }, order: function () { return q; }, limit: function () { return q; }, neq: function () { return q; }, gt: function (c, v) { min = v; return q; }, then: function (a, b) { return Promise.resolve({ data: db.filter(function (x) { return x.id > min; }), error: null }).then(a, b); } }; return q; };
     window.currentUser = { id: '00000000-0000-0000-0000-0000000000a7', email: 'member@example.com' };
@@ -36,7 +37,7 @@
     await W(2100); ok('...then: a white tag, the headline once, its source and time', !bar.querySelector('.sq-sting') && document.querySelectorAll('.sq-i').length === 1 && $('sq-ex').textContent === 'Breaking' && getComputedStyle($('sq-ex')).backgroundColor === 'rgb(255, 255, 255)' && /^Federal Reserve · \d\d:\d\d$/.test($('sq-meta').textContent), [document.querySelectorAll('.sq-i').length, $('sq-ex').textContent, $('sq-meta').textContent]);
     var it = document.querySelectorAll('.sq-i');
     ok('each is a link to the page it came from, in a new tab', it[0].tagName === 'A' && it[0].href === 'https://www.federalreserve.gov/z' && it[0].target === '_blank' && /noopener/.test(it[0].rel) && /Open the source: Federal Reserve/.test(it[0].title), it[0].outerHTML);
-    ok('only the line: no arrow, no list', !$('sq-more') && !$('sq-list') && !bar.querySelector('button') && Math.round($('sq-ex').getBoundingClientRect().left) === 0);
+    ok('only the line and its X: no arrow, no list', !$('sq-more') && !$('sq-list') && bar.querySelectorAll('button').length === 1 && Math.round($('sq-ex').getBoundingClientRect().left) === 0);
     ok('a bad address is never a link', !/javascript:/i.test(bar.innerHTML));
     // a new headline
     db.unshift({ id: 6, src: 'White House', url: 'https://www.whitehouse.gov/x', at: iso(Date.now()), created_at: iso(Date.now()), hot: true, en: 'White House sets 25% tariff on steel imports', es: 'La Casa Blanca fija un arancel del 25% al acero' });
@@ -81,6 +82,13 @@
     // told at once by the server
     fresh(42, 'ECB cuts rates by 25 basis points'); Q.hear(); for (i = 0; i < 25 && !/ECB cuts/.test(txt()); i++) await W(100);
     ok('the server says there is news: read and shown within a second or two', /ECB cuts rates/.test(txt()), txt());
+    // the X (30 Dec 2026)
+    var no = $('sq-no'), nb = no.getBoundingClientRect(), bb = bar.getBoundingClientRect(), mb = $('sq-meta').getBoundingClientRect(); s1 = st();
+    ok('the X: at the end of the banner, on screen, clear of the time, easy to press', nb.width >= 40 && nb.height >= 32 && nb.right <= bb.right + .5 && mb.right <= nb.left + .5 && /Dismiss/.test(no.title), [nb, mb]);
+    document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })); no.click(); await W(50); ok('...pressed: gone at once, and the page moves up', bar.hidden && Math.round(s1 - st()) === Math.round(bb.height), [bar.hidden, s1, st()]);
+    await W(1000); Q.tick(); await W(100); ok('...and stays gone, still switched on', bar.hidden && data.settings.squawkOn !== false && JSON.parse(localStorage.getItem('st_sq_gone')).indexOf('n42') !== -1, txt());
+    fresh(43.5, 'Brand new headline', { id: 44, src: 'FinancialJuice', url: 'https://www.financialjuice.com/News/4/x.aspx' }); await Q.pull(); await W(1000); Q.tick(); await W(100);
+    ok('...back with the next headline, that one only', !bar.hidden && txt() === 'Brand new headline', txt());
     // nothing on
     db = []; Date.now = function () { return RD() + 40 * 60000; }; Q.tick(); await W(1200); Q.tick(); await W(100); ok('nothing on again', bar.hidden, txt()); Date.now = RD;
     // found without being told (25 Dec 2026): the line introduces itself once; its options are in Settings > Session
