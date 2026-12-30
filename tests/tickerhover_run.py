@@ -42,7 +42,11 @@ for W, H in [(1500, 940), (1100, 800), (1024, 800)]:
         c.call('Emulation.setDeviceMetricsOverride', width=W, height=H, deviceScaleFactor=1, mobile=False)
         c.call('Page.navigate', url='http://127.0.0.1:%d/app.html?e2e=1' % web)
         time.sleep(2); c.eval(bt.PRELUDE)
-        def mouse(x, y): c.call('Input.dispatchMouseEvent', type='mouseMoved', x=x, y=y); time.sleep(.7)
+        def mouse(x, y):   # headless draws no frame by itself, and the growing starts with the first: looked at until nothing moves any more
+            c.call('Input.dispatchMouseEvent', type='mouseMoved', x=x, y=y); time.sleep(.4)
+            for _ in range(15):
+                n = c.eval("['ticker-open','ticker-logo'].reduce(function(a,i){var b=document.getElementById(i);getComputedStyle(b.querySelector('.tk-pill-t')).opacity;return a+b.getAnimations({subtree:true}).length},0)"); time.sleep(.15)
+                if not n and _ > 1: break
         def shot(name):
             d = base64.b64decode(c.call('Page.captureScreenshot', format='png')['data'])
             im = Image.open(io.BytesIO(d)).convert('RGB')
@@ -59,7 +63,7 @@ for W, H in [(1500, 940), (1100, 800), (1024, 800)]:
         check(tag + 'off, at rest: the mark alone', a['word']['w'] == 0 and a['pill']['w'] <= 30, a)
         mouse(W - 14, a['pill']['t'] + 10)
         b = c.eval(Q + "('ticker-logo')"); shot('off_hover')
-        check(tag + 'off, mouse on it: it grows and says Ticker', b['hover'] and b['word']['w'] > 30 and b['txt'] == 'Ticker' and b['wop'] == '1', b)
+        check(tag + 'off, mouse on it: it grows and says Ticker & Squawk', b['hover'] and b['word']['w'] > 30 and b['txt'] == 'Ticker & Squawk' and b['wop'] == '1', b)
         check(tag + '...to the left, the mark stays put', abs(b['mark']['r'] - a['mark']['r']) <= 1 and abs(b['pill']['r'] - a['pill']['r']) <= 1 and b['pill']['l'] < a['pill']['l'] - 30, [a['mark'], b['mark']])
         check(tag + '...the word is not cut', c.eval("(function(){var t=document.querySelector('#ticker-logo .tk-pill-t');return t.scrollWidth<=t.clientWidth+1;})()"))
         if b['bb']:
@@ -80,7 +84,7 @@ for W, H in [(1500, 940), (1100, 800), (1024, 800)]:
         check(tag + 'on, at rest: our copy is invisible', a['op'] == '0' and a['word']['w'] == 0, a)
         mouse(W - 14, 17)
         b = c.eval(Q + "('ticker-open')"); im = shot('on_hover'); ours = whites(im)
-        check(tag + 'on, mouse on it: it grows and says Ticker', b['hover'] and b['op'] == '1' and b['word']['w'] > 30 and b['wop'] == '1', b)
+        check(tag + 'on, mouse on it: it grows and says Ticker & Squawk', b['hover'] and b['op'] == '1' and b['word']['w'] > 30 and b['wop'] == '1', b)
         check(tag + '...drawn, not clipped (the word\'s pixels show)', any(im.getpixel((x, 17))[0] > 150 for x in range(int(b['word']['l']), int(b['word']['r']))), b['word'])
         check(tag + '...the copy\'s mark lands on the real one', real and ours and all(abs(p - q) <= 1 for p, q in zip(real, ours)), [real, ours])
         box = [(x, y) for x in range(W - 25, W - 5) for y in range(10, 24)]
