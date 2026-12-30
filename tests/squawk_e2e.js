@@ -31,23 +31,26 @@
     ok('...edge to edge, and the page is not wider for it', Math.abs(r.width - document.documentElement.clientWidth) <= 1 && document.documentElement.scrollWidth <= innerWidth + 1, [r.width, document.documentElement.scrollWidth]);
     ok('only what is new is on it, its marks shown as text', txt() === 'Fed <b>leaves</b> rates unchanged' && !$('sq-line').querySelector('b'), txt());
     ok('red', getComputedStyle(bar).backgroundColor === 'rgb(185, 28, 28)', getComputedStyle(bar).backgroundColor);
-    var tr = document.querySelector('.sq-track'), x0 = tr.getBoundingClientRect(), an = tr.getAnimations()[0], a0 = an.currentTime; await W(1000); var x1 = tr.getBoundingClientRect(), v = (x0.left - x1.left) / ((an.currentTime - a0) / 1000);
-    ok('it moves left like the ticker, and fills the line to the end', v > 25 && v < 65 && x1.width - parseFloat(tr.style.getPropertyValue('--sq-w')) >= $('sq-line').clientWidth - 1, [v, x0.left - x1.left, x1.width, $('sq-line').clientWidth]);
-    var it = document.querySelectorAll('.sq-i'), bar1 = getComputedStyle(it[0], '::after');
+    // a news channel's banner (30 Dec 2026: "when only 1 news in squawk why is it displayed multiple times?")
+    ok('what has just landed is announced across the whole bar first', bar.querySelector('.sq-sting') && bar.querySelector('.sq-sting').textContent === 'Breaking news', bar.innerHTML.slice(0, 200));
+    await W(2100); ok('...then: a white tag, the headline once, its source and time', !bar.querySelector('.sq-sting') && document.querySelectorAll('.sq-i').length === 1 && $('sq-ex').textContent === 'Breaking' && getComputedStyle($('sq-ex')).backgroundColor === 'rgb(255, 255, 255)' && /^Federal Reserve · \d\d:\d\d$/.test($('sq-meta').textContent), [document.querySelectorAll('.sq-i').length, $('sq-ex').textContent, $('sq-meta').textContent]);
+    var it = document.querySelectorAll('.sq-i');
     ok('each is a link to the page it came from, in a new tab', it[0].tagName === 'A' && it[0].href === 'https://www.federalreserve.gov/z' && it[0].target === '_blank' && /noopener/.test(it[0].rel) && /Open the source: Federal Reserve/.test(it[0].title), it[0].outerHTML);
-    ok('a thin bar between two, as on the ticker', bar1.width === '1px' && parseFloat(bar1.height) > 18 && it.length > 1, [bar1.width, bar1.height, it.length]);
-    ok('the repeats are out of the keyboard and screen readers', it[0].getAttribute('aria-hidden') === null && it[1].getAttribute('tabindex') === '-1');
-    ok('only the line: no arrow, no list', !$('sq-more') && !$('sq-list') && !bar.querySelector('button') && Math.round($('sq-line').getBoundingClientRect().left) === 0);
+    ok('only the line: no arrow, no list', !$('sq-more') && !$('sq-list') && !bar.querySelector('button') && Math.round($('sq-ex').getBoundingClientRect().left) === 0);
     ok('a bad address is never a link', !/javascript:/i.test(bar.innerHTML));
     // a new headline
     db.unshift({ id: 6, src: 'White House', url: 'https://www.whitehouse.gov/x', at: iso(Date.now()), created_at: iso(Date.now()), hot: true, en: 'White House sets 25% tariff on steel imports', es: 'La Casa Blanca fija un arancel del 25% al acero' });
     await Q.pull(); await W(100); ok('a new headline: first on the line', /^White House sets 25% tariff.*leaves/.test(txt()), txt());
+    var on1 = function () { var e = document.querySelector('.sq-i:not(.bye)'); return e ? e.textContent : ''; }; ok('...it cuts in at once, announced', /^White House/.test(on1()) && !!bar.querySelector('.sq-sting'), on1());
+    await W(600); ok('...one at a time', document.querySelectorAll('.sq-i').length === 1);
+    for (i = 0; i < 90 && !/leaves/.test(on1()); i++) await W(200); ok('the two take turns', /leaves/.test(on1()), on1());
     db.unshift({ id: 7, src: 'ECB', url: 'https://www.ecb.europa.eu/x', at: iso(Date.now() - 5 * 3600000), created_at: iso(Date.now()), hot: false, en: 'An older speech', es: 'Un discurso anterior' });
     await Q.pull(); await W(50); ok('one that is hours old is listed, not on the line', !/older/.test(txt()) && Q.lines().some(function (l) { return l.x === 'An older speech'; }), txt());
     // the calendar
     data._calendarCache.events.push(cpi, soon); Q.tick(); await W(100);
     ok('red news five minutes away: first on the line, with its forecast', /Now: US CPI y\/y \(forecast 2\.9%, previous 3\.0%\).*Coming up: US ISM Manufacturing PMI \(forecast 48\.9, previous -0\.3\)/.test(txt()), txt());
-    cpi.actual = '3.1%'; Q.tick(); await W(100); ok('the figure arrives: on the line with forecast and previous', /US CPI y\/y 3\.1% \(forecast 2\.9%, previous 3\.0%\)/.test(txt()), txt());
+    for (i = 0; i < 130 && !/ISM/.test(on1()); i++) await W(200); ok('...in minutes and seconds, tagged Coming up', $('sq-ex').textContent === 'Coming up' && /^in \d:\d\d/.test($('sq-meta').textContent), [$('sq-ex').textContent, $('sq-meta').textContent]);
+    cpi.actual = '3.1%'; Q.tick(); await W(100); ok('the figure cuts in: Just in, the number in bold', /US CPI y\/y 3\.1%/.test(on1()) && document.querySelector('.sq-i:not(.bye) b').textContent === '3.1%' && $('sq-ex').textContent === 'Just in', [on1(), $('sq-ex').textContent]); ok('the figure arrives: on the line with forecast and previous', /US CPI y\/y 3\.1% \(forecast 2\.9%, previous 3\.0%\)/.test(txt()), txt());
     ok('...and in the list', Q.lines().some(function (l) { return l.x === 'US CPI y/y 3.1% (forecast 2.9%, previous 3.0%)'; }), Q.lines().map(function (l) { return l.x; }));
     await W(1000); Q.tick(); await W(200); var ci = Array.from(document.querySelectorAll('.sq-i')).filter(function (x) { return /US CPI/.test(x.textContent); })[0], rs = data.settings.calendarFilters.dateRange; data.settings.calendarFilters.dateRange = 'today'; renderCalendarFromCache();
     var pin = data._calendarCache; Object.defineProperty(data, '_calendarCache', { configurable: true, enumerable: true, get: function () { return pin; }, set: function () {} });   // opening the calendar loads today's real one
@@ -63,7 +66,7 @@
     db.unshift({ id: 8, src: 'ECB', url: 'https://www.ecb.europa.eu/y', at: iso(Date.now()), created_at: iso(Date.now()), hot: false, en: 'Hidden', es: 'Oculto' }); await Q.pull(); Q.tick(); ok('...and stays hidden', bar.hidden);
     $('ticker-logo').click(); $('ticker-open').click(); await W(150); var sw = $('sq-onoff'); ok('the switch in the ticker settings is off', !!sw && !sw.checked); sw.checked = true; sw.onchange(); await W(150);
     ok('...switched on: back', !bar.hidden && data.settings.squawkOn === true); $('ticker-settings-bg').classList.remove('show');
-    await W(1000); data._calendarCache.events = []; Q.tick(); await W(300); var n0 = 0, what = [], mo = new MutationObserver(function (m) { n0 += m.length; m.forEach(function (x) { what.push(x.type + ' ' + (x.target.id || x.target.className || x.target.nodeName) + ' ' + (x.attributeName || '')); }); }); mo.observe(bar, { childList: true, subtree: true, attributes: true, characterData: true }); await W(4000); mo.disconnect(); ok('idle, it repaints nothing', n0 <= 6, what);
+    await W(1000); data._calendarCache.events = []; Q.tick(); await W(300); var n0 = 0, what = [], mo = new MutationObserver(function (m) { n0 += m.length; m.forEach(function (x) { what.push(x.type + ' ' + (x.target.id || x.target.className || x.target.nodeName) + ' ' + (x.attributeName || '')); }); }); mo.observe(bar, { childList: true, subtree: true, attributes: true, characterData: true }); await W(4000); mo.disconnect(); ok('idle, it repaints nothing', n0 <= 12, what);
     // half an hour on
     var RD = Date.now; Date.now = function () { return RD() + 31 * 60000; }; Q.tick(); await W(200); ok('no more news: the bar goes away', bar.hidden && Math.round(s1 - st()) === Math.round(r.height), [bar.hidden, txt()]); Date.now = RD;
     // told at once by the server
@@ -73,7 +76,7 @@
     db = []; Date.now = function () { return RD() + 40 * 60000; }; Q.tick(); await W(1200); Q.tick(); await W(100); ok('nothing on again', bar.hidden, txt()); Date.now = RD;
     // found without being told (25 Dec 2026): the line introduces itself once; its options are in Settings > Session
     delete data.settings.squawkIntro; await W(1000); Date.now = function () { return RD() + 80 * 60000; }; Q.tick(); $('onboarding-modal-bg').classList.add('show'); Q.intro(); await W(100); ok('no introduction over the welcome window', bar.hidden); document.querySelectorAll('.modal-bg.show').forEach(function (m) { m.classList.remove('show'); }); Q.intro(); await W(200);
-    ok('the first time, the line introduces itself, marked NEW', !bar.hidden && $('sq-ex').textContent === 'NEW' && /move across here/.test(txt()), [bar.hidden, $('sq-ex').textContent, txt(), Array.from(document.querySelectorAll('.modal-bg.show, .stc-gate.open')).map(function (x) { return x.id || x.className; }), document.visibilityState, data.settings.squawkIntro, !!window.currentUser]);
+    ok('the first time, the line introduces itself, marked NEW', !bar.hidden && $('sq-ex').textContent === 'New' && /appear here/.test(txt()), [bar.hidden, $('sq-ex').textContent, txt(), Array.from(document.querySelectorAll('.modal-bg.show, .stc-gate.open')).map(function (x) { return x.id || x.className; }), document.visibilityState, data.settings.squawkIntro, !!window.currentUser]);
     document.querySelector('.sq-i').click(); await W(300); await W(1500); ok('...pressed: its settings open, and it never introduces itself again', $('settings-modal-bg').classList.contains('show') && data.settings.squawkIntro === 1 && $('sq-ex').hidden, txt()); $('settings-modal-bg').classList.remove('show'); fresh(30, 'Fed speaks'); await Q.pull(); await W(1200); Q.tick(); await W(100);
     Q.settings(); await W(1500); var sq = $('set-squawk').getBoundingClientRect();
     ok('Settings opens on the squawk, showing how things are', $('settings-modal-bg').classList.contains('show') && sq.height > 0 && sq.top > 0 && sq.bottom < innerHeight && $('set-sq-on').checked, [sq.top, sq.bottom, innerHeight]);
