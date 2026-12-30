@@ -18058,6 +18058,15 @@ try {
   // Its trades stay in every other figure. One account in view, or nothing but archived ones: what is in view.
   function balanceAccs() { const l = scopeAccountsList(); if (currentScopeResolved().kind === 'account') return l; const on = l.filter(a => a.status !== 'archived'); return on.length ? on : l; }
   function balanceBase(cur) { return balanceAccs().reduce((s, a) => s + ((!cur || accCur(a) === cur) ? accBaseline(a) : 0), 0); }
+  // The trades of the accounts the balance counts, for the curve that ends on it (Nestor, 30 Dec 2026: "make equity curve also match
+  // balance"): an archived account's go, also out of a trade copied to several.
+  function balanceTrades(list) {
+    const accs = balanceAccs(), gone = {}; let any = false; scopeAccountsList().forEach(a => { if (accs.indexOf(a) < 0) { gone[a.id] = 1; any = true; } });
+    if (!any) return list || [];
+    const out = []; (list || []).forEach(t => { if (!t) return; const g = Array.isArray(t._ideaTrades) ? t._ideaTrades : null; if (!g) { if (!gone[t.accountId]) out.push(t); return; }
+      const on = g.filter(x => !gone[x.accountId]); if (on.length === g.length) out.push(t); else if (on.length) _ideaMerge(on).forEach(x => out.push(x)); });
+    return out;
+  }
   function balancesNow(trades) {
     const accs = balanceAccs(), gone = {}, m = {}; scopeAccountsList().forEach(a => { if (accs.indexOf(a) < 0) gone[a.id] = 1; });
     accs.forEach(a => { const c = accCur(a); m[c] = (m[c] || 0) + accBaseline(a) - accPaidOut(a); });
@@ -18085,7 +18094,8 @@ try {
   function paidOutIn(cur) { return scopeAccountsList().reduce((s, a) => s + (accCur(a) === cur ? accPaidOut(a) : 0), 0); }
   // the money charts' currency while there are several (the equity curve's switch); null with one
   let _statsCur = null;
-  function statsChartCur(trades) { const cs = statsCurs(trades); if (cs.length < 2) return null; if (!_statsCur || cs.indexOf(_statsCur) < 0) _statsCur = cs[0]; return _statsCur; }
+  function chartCurs(trades) { const cs = statsCurs(trades), accs = balanceAccs(), on = cs.filter(c => accs.some(a => accCur(a) === c)); return on.length ? on : cs; }   // not a currency only archived accounts have
+  function statsChartCur(trades) { if (statsCurs(trades).length < 2) return null; const cs = chartCurs(trades); if (!_statsCur || cs.indexOf(_statsCur) < 0) _statsCur = cs[0]; return _statsCur; }
   window.__stStatsCur = { set: function (c) { _statsCur = c; }, get: function () { return _statsCur; }, curs: statsCurs, by: moneyBy, fmt: fmtMoneyBy };
   function getScopedSB() {
     const r = currentScopeResolved();
@@ -30722,7 +30732,8 @@ try {
     // the stat cards
     let base = 0; try { base = zc ? balanceBase(zc) : balanceBase(); } catch (e) {}
     const zl = zc ? '<text class="zk-vl" x="76" y="-6" text-anchor="end">' + escHtmlGlobal(zT('in ', 'en ') + fmtMoney(0, { noSign: true, cur: zc }).replace(/[\d.,\s]/g, '')) + '</text>' : '';   // which currency the chart is (the curve's switch)
-    set('zk-v-balance', zSpark([0].concat(cumNet), Z_G) + zl); txt('zk-s-balance', zc ? '' : base > 0 ? zT('from ' + fm(base) + ' start', 'desde ' + fm(base) + ' inicial') : '');
+    let _bc = 0; const _balT = balanceTrades(all), cumBal = (zc ? _ideaInCur(_balT, zc) : _balT).slice().sort((a, b) => (Date.parse(a.date) || 0) - (Date.parse(b.date) || 0)).map(t => (_bc += net(t)));   // the balance card's line: the balance's accounts
+    set('zk-v-balance', zSpark([0].concat(cumBal), Z_G) + zl); txt('zk-s-balance', zc ? '' : base > 0 ? zT('from ' + fm(base) + ' start', 'desde ' + fm(base) + ' inicial') : '');
     set('zk-v-pnl', zMiniBars(daily.slice(-12).map(d => d.v)) + zl);
     const fmC = zc ? fmtMoneyBy(moneyBy(all, t => tradeCosts(t) * cp(t)), { noSign: true }) : fm(costs);   // the costs, per currency
     txt('zk-s-pnl', zc ? '' : n ? (data.settings && data.settings.pnlView === 'gross' ? zT('before ' + fmC + ' costs', 'antes de ' + fmC + ' de costes') : zT('after ' + fmC + ' costs', 'tras ' + fmC + ' de costes')) : '');
@@ -31741,6 +31752,7 @@ try {
     const mode = opts.mode || equityMode;
     const wrap = document.getElementById(wrapId);
     if (!wrap) return;
+    const _seen = trades; if (mode !== 'r') trades = balanceTrades(trades);   // the balance's own accounts: the curve ends on the balance
     if (trades.length === 0) { wrap.innerHTML = '<div class="chart-empty">Log trades to see your equity curve.</div>'; return; }
     if (!document.getElementById(chartId)) wrap.innerHTML = '<svg id="' + chartId + '"></svg>';
     const chart = document.getElementById(chartId);
@@ -31770,16 +31782,16 @@ try {
       // trade around it and read as a monster win, when a deposit is not performance.
       // With a constant baseline only P&L moves the line, and the curve agrees with
       // the header's gain % (balance / total capital), which was already measured
-      // against the summed baseline. Archived accounts still count (lifetime-stats
-      // convention); deleting an account still removes its capital everywhere. Scoped:
+      // against the summed baseline. Archived accounts are left out, as in the balance
+      // (30 Dec 2026); deleting an account still removes its capital everywhere. Scoped:
       // a single account's view uses just that account's capital, so another account
       // being created no longer steps a curve it has nothing to do with.
       // Accounts in more than one currency (27 Oct 2026): one currency at a time - the switch beside the curve picks it
-      const _ec = opts.noCur ? null : statsChartCur(trades), _ecs = _ec ? statsCurs(trades) : null;
+      const _ec = opts.noCur ? null : statsChartCur(_seen), _ecs = (_ec && chartCurs(_seen).length > 1) ? chartCurs(_seen) : null;
       if (_ec) trades = _ideaInCur(trades, _ec);
       eqCurSwitch(chartId, _ecs, _ec);
       eqCur = _ec || statsCurs(trades)[0];
-      const totalBaseline = _ec ? baselineIn(_ec) : ((typeof getScopedBaseline === 'function') ? getScopedBaseline() : 0);
+      const totalBaseline = balanceBase(_ec || null);
       // Sort chronologically (day + intraday entry/exit time) so cumulative arithmetic
       // stays correct even when the caller hands us trades in a mixed order, AND so
       // multiple trades on the same day plot in the order they happened

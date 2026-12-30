@@ -44,6 +44,10 @@
     var bA = rows('kpi-balance');
     ok('an archived account is not in the balance: still $10,054.00 from $10,000.00', bA.length === 2 && /\$10,054\.00 \+0\.54% from \$10,000\.00 start/.test(bA[1]), bA);
     ok('...its trades stay in the results: net P&L $754.00', /\$754\.00/.test(txt('kpi-pnl')), txt('kpi-pnl'));
+    window.__stStatsCur.set('USD'); await draw();
+    ok('...the equity curve ends on the balance too: $10,000 to $10,054, the archived trade not in it', eq() && eq().cur === 'USD' && Math.round(eq().values[0]) === 10000 && eq().values.length === 3 && Math.round(eq().values[2]) === 10054, eq() && [eq().cur, eq().values]);
+    B.status = 'archived'; await draw(); ok('only archived accounts in $: the curve is in £, no switch', eq() && eq().cur === 'GBP' && !document.getElementById('eq-cur') && Math.round(eq().values[eq().values.length - 1]) === 70285, eq() && [eq().cur, eq().values]);
+    B.status = 'active'; window.__stStatsCur.set(null); await draw();
     try { window.renderSettingsAccountsList(); } catch (e) {}
     var sU = document.querySelector('.sacc-cur[data-cur="USD"] .sacc-cur-v b'), sG = document.querySelector('.sacc-cur[data-cur="GBP"] .sacc-cur-v b');
     ok('...and Settings gives the same balances', sU && sG && bA[1].indexOf(sU.textContent) === 0 && bA[0].indexOf(sG.textContent) === 0, [sU && sU.textContent, sG && sG.textContent, bA]);
