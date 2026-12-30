@@ -18053,6 +18053,17 @@ try {
     if (r.kind === 'group') return r.accountIds.map(id => accs.find(x => x.id === id)).filter(Boolean);
     return accs.filter(a => a && !a.separate);
   }
+  // What the balance card counts: the accounts still open. An archived one (a challenge passed on to the next stage) is money that is
+  // no longer there, so Statistics and Settings -> Accounts give one balance (Nestor, 30 Dec 2026: "something doesnt seem right here").
+  // Its trades stay in every other figure. One account in view, or nothing but archived ones: what is in view.
+  function balanceAccs() { const l = scopeAccountsList(); if (currentScopeResolved().kind === 'account') return l; const on = l.filter(a => a.status !== 'archived'); return on.length ? on : l; }
+  function balanceBase(cur) { return balanceAccs().reduce((s, a) => s + ((!cur || accCur(a) === cur) ? accBaseline(a) : 0), 0); }
+  function balancesNow(trades) {
+    const accs = balanceAccs(), gone = {}, m = {}; scopeAccountsList().forEach(a => { if (accs.indexOf(a) < 0) gone[a.id] = 1; });
+    accs.forEach(a => { const c = accCur(a); m[c] = (m[c] || 0) + accBaseline(a) - accPaidOut(a); });
+    (trades || []).forEach(t => { (t && Array.isArray(t._ideaTrades) ? t._ideaTrades : [t]).forEach(x => { if (!x || gone[x.accountId]) return; const c = tradeCur(x); m[c] = (m[c] || 0) + (tradeGross(x) - tradeCosts(x)) * tradeCopies(x); }); });
+    return m;
+  }
   function tradeCur(t) { const a = (t && t.accountId) ? (data.accounts || []).find(x => x.id === t.accountId) : null; return accCur(a); }
   function statsCurs(trades) {
     const seen = {}; scopeAccountsList().forEach(a => { seen[accCur(a)] = 1; }); (trades || []).forEach(t => { seen[tradeCur(t)] = 1; });
@@ -22613,9 +22624,9 @@ try {
     if (Math.abs(end) < minStep) { el.textContent = finalStr; return; }
     const dur = 650, t0 = performance.now();
     const ease = t => 1 - Math.pow(1 - t, 3);
-    let wrote = null;   // what this count-up last put there: anything else means the figure was redrawn meanwhile - it stands (27 Oct 2026)
+    let wrote = finalStr;   // what this count-up last put there: anything else means the figure was redrawn meanwhile - it stands (27 Oct 2026; also before its first frame, 30 Dec 2026: an old balance stayed over the new one)
     const tick = now => {
-      if (wrote !== null && el.textContent !== wrote) { el._statAnim = null; return; }
+      if (el.textContent !== wrote) { el._statAnim = null; return; }
       let p = (now - t0) / dur; if (p > 1) p = 1;
       if (p >= 1) { el.textContent = finalStr; el._statAnim = null; return; }
       el.textContent = wrote = _fmtStatNum(end * ease(p), meta);
@@ -24361,9 +24372,9 @@ try {
   // ---- playbooks
   function pbList() { return (data && Array.isArray(data.playbooks)) ? data.playbooks : []; }
   // The setup a trade counts under (24 Oct 2026, setup + why at the order): the one picked in Charts' Trade Manager before the order
-  // went (setupAtEntry; '' = No setup / other), else the one tagged. Playbooks and Setup Performance read this, so a setup changed
+  // went (setupAtEntry; '' = No setup / other), else the one tagged ('' too, 30 Dec 2026: nothing picked must not hide a setup tagged later). Playbooks and Setup Performance read this, so a setup changed
   // after the result is known does not move the stats.
-  window.__stSetupOf = function (t) { return (t && t.setupAtEntry != null) ? (String(t.setupAtEntry) || null) : ((t && t.setup) || null); };
+  window.__stSetupOf = function (t) { return (t && (t.setupAtEntry || t.setup)) || null; };
   function pbByName(n) { n = String(n || '').trim().toLowerCase(); if (!n) return null; return pbList().find(p => String(p.name).trim().toLowerCase() === n) || null; }
   function pbById(id) { return pbList().find(p => p.id === id) || null; }
   function pbNewId(pfx) { return (pfx || 'pb_') + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -24410,7 +24421,7 @@ try {
         out.push({ label: 'Setup', text: txt, real: true });   // a setup in your playbook (not an old tag)
       } else out.push({ label: 'Setup', text: String(tr.setup) });
     }
-    if (tr && tr.setupAtEntry != null && String(tr.setupAtEntry) !== String(tr.setup || ''))
+    if (tr && tr.setupAtEntry && String(tr.setupAtEntry) !== String(tr.setup || ''))
       out.push({ label: _pbL('At entry', 'Al entrar'), text: (String(tr.setupAtEntry) || _pbL('No setup', 'Sin setup')) + ' · ' + _pbL('changed after the close', 'cambiado después del cierre') });
     if (tr && tr.entryWhy) out.push({ label: _pbL('Why', 'Por qué'), text: String(tr.entryWhy) });
     const g0 = [], se = A('sess'), stt = A('stime'), nw = A('news') || [];
@@ -29584,16 +29595,15 @@ try {
     // that is what a prop firm measures you against, and what your % rules key off.
     // Minus what has been PAID OUT of the scope's accounts - it left the account, so the balance
     // has to drop with it or it stops matching the broker. Not a loss: nothing else here sees it.
-    const netAllTime = allTime.reduce((s,t) => s + (tradeGross(t) - tradeCosts(t)) * tradeCopies(t), 0);   // the balance is the whole history's, whatever the period
-    const balance = getScopedBaseline() + netAllTime - ((typeof getScopedPaidOut === 'function') ? getScopedPaidOut() : 0);
+    const _balNow = balancesNow(allTime), balance = Object.keys(_balNow).reduce((x, c) => x + _balNow[c], 0);   // the whole history's, whatever the period; one currency when it is shown
     // Accounts in more than one currency (27 Oct 2026): each money figure per currency, never one sum of £ and $
     const _curs = statsCurs(allTime), _multi = _curs.length > 1, _c1 = _curs[0];
     const _fm = (fn, list, o) => _multi ? fmtMoneyBy(moneyBy(list, fn), o) : fmtMoney((list || []).reduce((acc, t) => acc + (Number(fn(t)) || 0), 0), Object.assign({}, o || {}, { cur: _c1 }));
     // Account Balance KPI — just the £ amount. The lifetime % change moved out of here
     // and into the equity chart subtitle below where it sits next to the curve it summarises.
     const balEl = document.getElementById('kpi-balance');
-    if (_multi) { const _bal = {}; _curs.forEach(c => { _bal[c] = baselineIn(c) - paidOutIn(c); }); allTime.forEach(t => { (Array.isArray(t._ideaTrades) ? t._ideaTrades : [t]).forEach(x => { const c = tradeCur(x); _bal[c] = (_bal[c] || 0) + (tradeGross(x) - tradeCosts(x)) * tradeCopies(x); }); });
-      balEl.innerHTML = statCurRows(_bal, (c, v) => { const b0 = baselineIn(c), pc = b0 > 0 ? (v - b0) / b0 * 100 : null, fm0 = x => escHtmlGlobal(fmtMoney(x, { noSign: true, cur: c }));
+    if (_multi) { const _bal = balancesNow(allTime);
+      balEl.innerHTML = statCurRows(_bal, (c, v) => { const b0 = balanceBase(c), pc = b0 > 0 ? (v - b0) / b0 * 100 : null, fm0 = x => escHtmlGlobal(fmtMoney(x, { noSign: true, cur: c }));
         return '<span class="zk-cv">' + fm0(v) + '</span>' + (pc == null ? '' : '<span class="zk-cp ' + (pc > 0.004 ? 'good' : pc < -0.004 ? 'bad' : '') + '">' + (pc >= 0 ? '+' : '\u2212') + Math.abs(pc).toFixed(2) + '%</span>')
           + (b0 > 0 ? '<small>' + escHtmlGlobal(zT('from ' + fmtMoney(b0, { noSign: true, cur: c }) + ' start', 'desde ' + fmtMoney(b0, { noSign: true, cur: c }) + ' inicial')) + '</small>' : ''); });
       statCurCls(balEl, _curs.length, 'medium'); }
@@ -30710,7 +30720,7 @@ try {
     const daily = Object.keys(byDay).sort().slice(-30).map(k => { const dd = new Date(k + 'T12:00:00');
       return { lab: dd.toLocaleDateString(loc, { day: 'numeric', month: 'short' }), full: dd.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' }), v: byDay[k], n: byDayN[k] }; });
     // the stat cards
-    let base = 0; try { base = zc ? baselineIn(zc) : getScopedBaseline(); } catch (e) {}
+    let base = 0; try { base = zc ? balanceBase(zc) : balanceBase(); } catch (e) {}
     const zl = zc ? '<text class="zk-vl" x="76" y="-6" text-anchor="end">' + escHtmlGlobal(zT('in ', 'en ') + fmtMoney(0, { noSign: true, cur: zc }).replace(/[\d.,\s]/g, '')) + '</text>' : '';   // which currency the chart is (the curve's switch)
     set('zk-v-balance', zSpark([0].concat(cumNet), Z_G) + zl); txt('zk-s-balance', zc ? '' : base > 0 ? zT('from ' + fm(base) + ' start', 'desde ' + fm(base) + ' inicial') : '');
     set('zk-v-pnl', zMiniBars(daily.slice(-12).map(d => d.v)) + zl);
@@ -94642,14 +94652,6 @@ window.__stAZ = (function () {
   .pl-u { flex: none; height: 20px; margin-right: -5px; padding: 0 5px; border: 0; border-radius: 3px; background: transparent; color: var(--pl-dim); font: 12px var(--pl-font); cursor: pointer; transition: background .12s, color .12s; }   /* lights up: it switches Pips / Points / R (Nestor, 29 Dec 2026) */
   @media (hover: hover) { .pl-u:hover { background: var(--pl-pane2); color: var(--pl-hi); } } .pl-u:focus-visible { background: var(--pl-pane2); color: var(--pl-hi); outline: 1px solid var(--pl-blue); }
   @media (hover: none) { .pl-u { background: var(--pl-pane2); color: var(--pl-txt); } }   /* a finger has no hover: always a small key */
-  .pl-pick { padding: 6px 12px 4px; border-top: 1px solid var(--pl-line); }
-  .pl-pl { display: block; margin: 6px 0 5px; color: var(--pl-dim); font-size: 11.5px; } .pl-pl small { margin-left: 4px; color: var(--pl-dim2); font-size: 11px; }
-  .pl-sel, .pl-why { display: block; width: 100%; box-sizing: border-box; height: 30px; margin: 0; padding: 0 10px; border: 1px solid var(--pl-line2); border-radius: 4px; background-color: var(--pl-pane); color: var(--pl-txt); font: 12.5px var(--pl-font); outline: none; }
-  .pl-sel { appearance: none; -webkit-appearance: none; padding-right: 28px; cursor: pointer; text-overflow: ellipsis;
-    background-image: linear-gradient(45deg, transparent 50%, var(--pl-dim) 50%), linear-gradient(135deg, var(--pl-dim) 50%, transparent 50%); background-position: calc(100% - 15px) 13px, calc(100% - 10px) 13px; background-size: 5px 5px; background-repeat: no-repeat; }
-  .pl-sel:focus, .pl-why:focus { border-color: var(--pl-blue); }
-  .pl-sel:focus-visible, .pl-why:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(41,98,255,.25); }
-  .pl-why::placeholder { color: var(--pl-dim2); }
   .st-dd.pl-dd { background: #1e222d; border-color: #363a45; border-radius: 6px; padding: 4px; font: 13px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif; box-shadow: 0 10px 28px rgba(0,0,0,.5); }
   .st-dd.pl-dd .st-dd-o { padding: 8px 12px; border-radius: 4px; color: #d1d4dc; white-space: nowrap; }
   .st-dd.pl-dd .st-dd-o.act { background: #2a2e39; color: #ffffff; } .st-dd.pl-dd .st-dd-o.sel { background: rgba(41,98,255,.16); color: #ffffff; }
@@ -94658,9 +94660,10 @@ window.__stAZ = (function () {
   .st-dd.pl-dd.pl-ddlt { background: #ffffff; border-color: #d1d4dc; box-shadow: 0 10px 28px rgba(19,23,34,.15); }
   .st-dd.pl-dd.pl-ddlt .st-dd-o { color: #131722; } .st-dd.pl-dd.pl-ddlt .st-dd-o.act { background: #f0f3fa; color: #131722; } .st-dd.pl-dd.pl-ddlt .st-dd-o.sel { background: rgba(41,98,255,.1); color: #131722; }
   .st-dd.pl-dd.pl-ddlt .st-dd-o:last-child { border-top-color: #e0e3eb; color: #6a6d78; }
-  .pl-more { display: flex; align-items: center; gap: 6px; margin: 4px 12px 8px; padding: 0; border: 0; background: transparent; color: var(--pl-dim); font: 12px var(--pl-font); cursor: pointer; }
+  .pl-more { display: flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; width: calc(100% - 24px); min-height: 30px; margin: 8px 12px 10px; padding: 0 10px; border: 1px solid var(--pl-line2); border-radius: 4px; background: transparent; color: var(--pl-txt); font: 12px var(--pl-font); cursor: pointer; }
   .pl-more svg { width: 10px; height: 10px; transition: transform .2s; } .pl-more[aria-expanded="true"] svg { transform: rotate(180deg); }
-  @media (hover: hover) { .pl-more:hover { color: var(--pl-txt); } }
+  @media (hover: hover) { .pl-more:hover { border-color: var(--pl-dim); } }
+  .pl-more:focus-visible { outline: none; border-color: var(--pl-blue); }
   .pl-moreb .stpr-mm-c { margin: 0; padding: 6px 12px 4px; border-top: 1px solid var(--pl-line); }
   .pl-mf { flex: none; padding: 10px 12px; border-top: 1px solid var(--pl-line); }
   .pl-x { width: 100%; height: 40px; border: 0; border-radius: 4px; background: var(--st-action-pink); color: #ffffff; font: 700 13px var(--pl-font); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; transition: background-color .12s; }
@@ -94707,7 +94710,7 @@ window.__stAZ = (function () {
   @media (max-height: 1000px) {   /* a laptop, or a 1080p screen under the browser's bars (Nestor, 25 Oct 2026: the full-height tab row) */
     .pl-mh { height: 34px; } .pl-q { padding: 6px 10px 2px; gap: 5px; } .pl-q > div { padding: 4px 9px; } .pl-q b { font-size: 15px; } .pl-q small { font-size: 10.5px; }
     .pl-spr { padding: 0 0 2px; font-size: 10.5px; } .pl-seg { margin: 4px 10px; } .pl-seg button { height: 24px; } .pl-rows { padding: 0 10px; }
-    .pl-r { min-height: 29px; } .pl-box { height: 24px; } .pl-more { margin: 3px 10px 6px; } .pl-mf { padding: 8px 10px; } .pl-x { height: 36px; font-size: 12.5px; } .pl-hint { margin-top: 5px; font-size: 11px; }
+    .pl-r { min-height: 29px; } .pl-box { height: 24px; } .pl-more { width: calc(100% - 20px); margin: 6px 10px 8px; } .pl-mf { padding: 8px 10px; } .pl-x { height: 36px; font-size: 12.5px; } .pl-hint { margin-top: 5px; font-size: 11px; }
     .pl-h { padding: 8px 12px 6px; } .pl-wlr { height: 27px; font-size: 12.5px; } .pl-wlh { padding-bottom: 4px; } }
   /* the rail at the far right */
   .stpr-win.plat > .plat-rail { grid-area: rail; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; background: var(--pl-bg); border-radius: 6px; }
@@ -100054,11 +100057,11 @@ window.__stAZ = (function () {
     var rk = 0; try { rk = riskMoney(v.rd) || 0; } catch (er) {}
     var rc = null; try { rc = window.__stRules ? window.__stRules.check({ login: e.lg, symbol: e.raw, riskMoney: rk }) : null; } catch (er) {}
     if (rc && !rc.ok) { eaMsg(rc.why, { k: 'pre', head: T('Order not sent', 'Orden no enviada') + ' · ' + e.raw, red: false }); return false; }
-    var o = LV.ord = { st: 'sent', dir: v.dir, lots: lotsFor(v.rd), rd: v.rd, sym: e.raw, at: Date.now(), kind: v.kind || null, setup: String(CFG.lvSetup || ''), why: PL.why || '', lg: String(e.lg || ''), v: e.v, risk: rk };   // setup + why (plTagFill); lg, v, risk: its lines before its row (lvIdeas)
+    var o = LV.ord = { st: 'sent', dir: v.dir, lots: lotsFor(v.rd), rd: v.rd, sym: e.raw, at: Date.now(), kind: v.kind || null, lg: String(e.lg || ''), v: e.v, risk: rk };   // lg, v, risk: its lines before its row (lvIdeas)
     S.exec = false; S.pv = null; render();
     window.__stTM.acct({ login: e.lg, sym: e.raw, a: 'open', cp: v.sl.toFixed(dg), ci: v.kind ? (v.kind === 'limit' ? 'l' : 's') + v.entry.toFixed(dg) : 'm', riskMoney: rk }).then(function(r){
       if (LV.ord !== o) return; o.done = Date.now();
-      if (r.ok) { o.st = 'ok'; o.px = r.px; o.vol = r.vol; o.dir = r.dir || o.dir; o.tk = r.tk || ''; o.an = !!r.an; lvChime(); if (EM.k === 'ord' || EM.k === 'pre' || EM.k === 'em') eaMsgOff(); try { plTagFill(o, r, e); } catch (er) {} }
+      if (r.ok) { o.st = 'ok'; o.px = r.px; o.vol = r.vol; o.dir = r.dir || o.dir; o.tk = r.tk || ''; o.an = !!r.an; lvChime(); if (EM.k === 'ord' || EM.k === 'pre' || EM.k === 'em') eaMsgOff(); }
       else { o.st = 'no'; o.why = window.__stTM.whyTxt ? window.__stTM.whyTxt(r.why) : String(r.why); eaMsg(o.why, { k: 'ord', head: T('Order not placed', 'Orden no colocada') + ' · ' + o.sym + ' · ' + e.lg, red: true }); }   // in sight, not only on the panel's last line
       paintMM(); });
     return true; }
@@ -102371,7 +102374,7 @@ window.__stAZ = (function () {
       + row(T('Break-even', 'Break-even'), '<span class="pl-box">' + (rp ? esc(beOn ? T('On', 'Encendido') : T('Off', 'Apagado')) : beOn && beR > 0 ? esc(T('at ', 'a ') + numTxt(beR, 1) + ' R') : esc(T('Off', 'Apagado'))) + '</span>')
       + row(T('Partial close', 'Cierre parcial'), '<span class="pl-box">' + esc(pcs || T('None', 'Ninguno')) + '</span>')
       + row(T('Trades today', 'Operaciones hoy'), '<b class="' + (lim ? 'w' : '') + '">' + (mx > 0 ? nT + ' ' + esc(T('of', 'de')) + ' ' + mx : nT) + '</b>', 'last')
-      + '</div>' + (rp ? '' : plPickHtml())
+      + '</div>'
       + '<button type="button" class="pl-more" data-mm="plmore" aria-expanded="' + (PL.more ? 'true' : 'false') + '">' + esc(T('More settings', 'Más ajustes')) + PL_I.chev + '</button>'
       + (PL.more ? '<div class="pl-moreb">' + x.more + '</div>' : '') + (rp ? '' : plTmBudget());
     var foot = '<button type="button" class="pl-x' + (S.exec ? ' on' : '') + '" data-mm="exec"' + (x.off ? ' disabled' : '') + '>' + esc(S.exec ? T('Cancel', 'Cancelar') : T('Execute', 'Ejecutar')) + '</button>'
@@ -102385,7 +102388,6 @@ window.__stAZ = (function () {
     if (fol) foot = '<button type="button" class="pl-x lock fol" disabled aria-disabled="true">' + esc(lvFolTxt(fol)) + '</button>';
     if (rs && !fol) foot += '<button type="button" class="pl-brk" data-plbrk="1">' + esc(T('Take a break', 'Tómate un descanso')) + PL_I.chev + '</button>';
     var html = head + '<div class="pl-mb">' + body + '</div><div class="pl-mf">' + foot + '</div>', ae = SD.activeElement, hk = plKey(html);
-    if (!el._plp) { el._plp = true; el.addEventListener('change', plPickChange); el.addEventListener('input', plPickChange); }
 
     if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT') && el.contains(ae)) { var f = el.querySelector('.pl-mf'), fk = plKey(foot); if (f && f._hk !== fk) { f.innerHTML = foot; f._hk = fk; } }   // never rebuilt under a field in use (the Setup list open too)
     else if (el._h !== hk) { var sb = el.querySelector('.pl-mb'), sc = sb ? sb.scrollTop : 0; el.innerHTML = html; el._h = hk; var nb = el.querySelector('.pl-mb'); if (nb) nb.scrollTop = sc; }
@@ -102550,34 +102552,8 @@ window.__stAZ = (function () {
     if (o) ph += '<div class="ph-p"><div class="ph-pl"><b>' + esc(S.sym.raw) + '</b> ' + side(o.dir) + ' <small>' + esc(o.kind === 'limit' ? 'LIMIT' : 'STOP') + ' ' + o.entry.toFixed(S.digits) + '</small></div><div class="ph-pr"><small>' + esc(T('waiting', 'esperando')) + '</small></div>'
       + '<div class="ph-pa"><button type="button" class="pl-ab x" data-plra="cancel">' + esc(T('Cancel', 'Cancelar')) + '</button></div></div>';
     plSet(E.pos, ph ? '<div class="ph-ph">' + esc(T('Practice trade', 'Operación de práctica')) + '</div>' + ph : ''); }
-  // ---- Setup + Why, picked before the order goes (Nestor approved the mockup, 24 Oct 2026): the list is his playbooks and No setup / other,
-  //      the last pick kept (CFG.lvSetup); Why is this trade's alone. At the fill both go with the trade (plTagFill), before any result. ----
-  function plPickHtml(){ var names = [], cur = String(CFG.lvSetup || ''); try { (Array.isArray(data.playbooks) ? data.playbooks : []).forEach(function(b){ var n = b && String(b.name || '').trim(); if (n && names.indexOf(n) < 0) names.push(n); }); } catch (e) {}
-    if (cur && names.indexOf(cur) < 0) names.push(cur);
-    var opt = function(v, l){ return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(l) + '</option>'; };
-    return '<div class="pl-pick"><label class="pl-pl" for="pl-setup">' + esc(T('Setup', 'Setup')) + '</label>'
-      + '<select class="pl-sel" id="pl-setup" data-plsetup="1">' + (names.length ? '<optgroup label="' + esc(T('Your playbooks', 'Tus playbooks')) + '">' + names.map(function(n){ return opt(n, n); }).join('') + '</optgroup>' : '') + opt('', T('No setup / other', 'Sin setup / otro')) + '</select>'
-      + '<label class="pl-pl" for="pl-why">' + esc(T('Why this trade', 'Por qué esta operación')) + ' <small>' + esc(T('optional', 'opcional')) + '</small></label>'
-      + '<input class="pl-why" id="pl-why" data-plwhy="1" maxlength="140" autocomplete="off" placeholder="' + esc(T('e.g. took the Asia high, slowed at the 50%', 'p. ej. tomó el máximo de Asia, frenó en el 50%')) + '" value="' + esc(PL.why || '') + '"></div>'; }
-  function plPickChange(e){ var t = e.target; if (!t || !t.getAttribute) return;
-    if (t.hasAttribute('data-plsetup') && e.type === 'change') { CFG.lvSetup = t.value; save(); paintMM(); return; }
-    if (t.hasAttribute('data-plwhy')) PL.why = String(t.value || '').slice(0, 140); }
-  // the fill: this ticket's setup and why, kept in the journal until the trade is in it (plApplyTags), then on the trade itself
-  function plTagFill(o, r, e){ var tk = r && r.tk ? String(r.tk) : ''; if (!tk || typeof data === 'undefined' || !data) return;
-    try { var T0 = data.entryTags = (data.entryTags && typeof data.entryTags === 'object') ? data.entryTags : {}, old = Date.now() - 120 * 864e5;
-      Object.keys(T0).forEach(function(k){ if (!(T0[k] && T0[k].at > old)) delete T0[k]; });
-      T0[tk] = { s: o.setup || '', w: o.why || '', at: Date.now(), lg: e ? String(e.lg) : '', sym: o.sym || '' };
-      PL.why = ''; plApplyTags(true); if (typeof saveData === 'function') saveData(); } catch (er) {}
-    try { var w0 = SD.getElementById('pl-why'); if (w0 && SD.activeElement !== w0) w0.value = ''; } catch (er) {} }
-  // the journal's trades that carry a ticket picked from: the pick at entry and the why, once (a setup tagged later stays the trade's own)
-  function plApplyTags(noSave){ var T0 = (typeof data !== 'undefined' && data && data.entryTags) || null; if (!T0 || !Object.keys(T0).length) return 0; var n = 0, list = [];
-    try { (data.currentSeries || []).forEach(function(t){ list.push(t); }); (data.history || []).forEach(function(s){ (s.trades || []).forEach(function(t){ list.push(t); }); }); } catch (e) {}
-    try { (window.__stAllReviewTrades ? window.__stAllReviewTrades() : []).forEach(function(t){ list.push(t); }); } catch (e) {}
-    list.forEach(function(t){ if (!t) return; var tk = t.mt5Ticket != null ? String(t.mt5Ticket) : (t.position != null ? String(t.position) : ''), g = tk && T0[tk];
-      if (!g || t.setupAtEntry != null) return; t.setupAtEntry = g.s || ''; if (g.w) t.entryWhy = g.w; if (!t.setup && g.s) t.setup = g.s; n++; });
-    if (n && !noSave && typeof saveData === 'function') { try { saveData(); } catch (e) {} } return n; }
-  setInterval(function(){ try { plApplyTags(); } catch (e) {} }, 20000);
-  window.__stEntryTags = { apply: function(){ return plApplyTags(); } };
+  // (Setup + Why at the order, 24 Oct - 30 Dec 2026: removed, Nestor: "this isnt needed" - 53 orders, never once filled in. A setup is
+  //  tagged on the trade itself.)
   // ---- Order rules in the Trade Manager (window.__stRules, 24 Oct 2026): a lock turns Execute into Locked with why and the time left, the
   //      account's locks sit under the title, Take a break is a click away. Closing and managing an open trade is never touched. ----
   var PL_LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';

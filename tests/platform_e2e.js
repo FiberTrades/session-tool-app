@@ -74,7 +74,7 @@
       $('[data-phico="si"]').click(); await W(150);
       check('pressed again: folded away', !vis('.ph-si') && !vis('.ph-pill'));
       $('[data-phpill]').click(); await sheetAt(true); await W(200);
-      check('the pill slides up the Trade Manager, Setup and Why in it', win.classList.contains('ph-open') && $('.ph-sheet #stpr-mm.pl-mm') && $('.ph-sheet [data-plsetup]') && $('.ph-sheet [data-plwhy]') && $('.ph-sheet').getBoundingClientRect().bottom <= innerHeight + 1, [win.className, !!$('.ph-sheet #stpr-mm.pl-mm'), !!$('.ph-sheet [data-plsetup]'), Math.round($('.ph-sheet').getBoundingClientRect().bottom), innerHeight]);
+      check('the pill slides up the Trade Manager', win.classList.contains('ph-open') && $('.ph-sheet #stpr-mm.pl-mm') && $('.ph-sheet').getBoundingClientRect().bottom <= innerHeight + 1, [win.className, !!$('.ph-sheet #stpr-mm.pl-mm'), Math.round($('.ph-sheet').getBoundingClientRect().bottom), innerHeight]);
       $('.ph-sheet .pl-x').click(); await sheetAt(false);
       check('Execute in it: the sheet goes down, the bar says Cancel and what it places', !win.classList.contains('ph-open') && P._s().exec && $('.ph-trade [data-phx]') && /BUY|SELL/.test($('.ph-trade [data-phplace]').textContent), $('.ph-trade').textContent);
       $('.ph-trade [data-phplace]').click();
@@ -288,14 +288,8 @@
     check('More settings: the execution key, BE offset, trailing stops, partial closes, daily limit', /Execution key/.test($('.pl-moreb').textContent) && /BE offset/.test($('.pl-moreb').textContent) && /Trailing stops/.test($('.pl-moreb').textContent) && /Daily limit/.test($('.pl-moreb').textContent), $('.pl-moreb') && $('.pl-moreb').textContent.slice(0, 120));
     $('[data-mm="plmore"]').click(); await W(150);
 
-    // ---- Setup + Why before the order (24 Oct 2026): his playbooks and No setup / other, the last pick kept ----
-    data.playbooks = ['High/Low + Mitigation + Aggression', 'Range Mitigation', '50% Mitigation'].map(function (n, i) { return { id: 'pbt' + i, name: n }; }); P._cfg().lvSetup = ''; await W(1200);
-    var sel = $('[data-plsetup]'), opts = sel ? Array.prototype.map.call(sel.options, function (o) { return o.textContent; }) : [];
-    check('Setup: your playbooks, then No setup / other', opts.join('|') === 'High/Low + Mitigation + Aggression|Range Mitigation|50% Mitigation|No setup / other' && $('.pl-sel optgroup').label === 'Your playbooks', opts);
-    sel.value = 'High/Low + Mitigation + Aggression'; sel.dispatchEvent(new Event('change', { bubbles: true })); await W(300);
-    check('...a pick is kept for the next order', P._cfg().lvSetup === 'High/Low + Mitigation + Aggression' && $('[data-plsetup]').value === 'High/Low + Mitigation + Aggression', P._cfg().lvSetup);
-    var wy = $('[data-plwhy]'); wy.value = 'Took the Asia high, slowed at the 50%'; wy.dispatchEvent(new Event('input', { bubbles: true }));
-    check('Why this trade: optional, one line', /optional/.test($('.pl-pick').textContent) && wy.maxLength === 140);
+    // Setup + Why at the order went (30 Dec 2026, Nestor: "this isnt needed")
+    check('no Setup or Why box in the Trade Manager', !/Why this trade|No setup/.test($('#stpr-mm').textContent) && !$('#stpr-mm .pl-pick'));
 
     // ---- Execute, then a click where the stop goes: the order through the EA, a position under the charts ----
     var px = $('.pl-x'); check('Execute: square, pink, the key under it', px && px.textContent === 'Execute' && parseFloat(getComputedStyle(px).borderRadius) <= 4 && /or press/.test($('.pl-hint').textContent), px && px.textContent);
@@ -323,16 +317,7 @@
     check('the trade\'s Close button is red, Move to BE and Close 50% stay grey (24 Nov 2026: "this button should be red")', tk && getComputedStyle(tk).backgroundColor === 'rgb(242, 54, 69)' && (!$('.pl-t [data-tma="tobe"]') || getComputedStyle($('.pl-t [data-tma="tobe"]')).backgroundColor !== 'rgb(242, 54, 69)'), tk && getComputedStyle(tk).backgroundColor);
     check('a click where the stop goes: the order goes to MT5 and fills; Positions 1 under the charts', !!tk && /Positions 1/.test($('.pl-tabs').textContent) && /BUY/.test($('.pl-t').textContent), $('.pl-tabs') && $('.pl-tabs').textContent);
     check('...its line in the Trade Manager: Filled', /Filled/.test($('#stpr-mm').textContent), $('.pl-mf') && $('.pl-mf').textContent);
-    var tg = data.entryTags && data.entryTags[tkn];
-    check('at the fill the pick goes with the ticket: setup and why, before any result', tg && tg.s === 'High/Low + Mitigation + Aggression' && tg.w === 'Took the Asia high, slowed at the 50%', data.entryTags);
-    check('...the Why box is empty for the next trade, the setup kept', $('[data-plwhy]').value === '' && $('[data-plsetup]').value === 'High/Low + Mitigation + Aggression');
-    var jt = { id: 'plat-jt', date: '2026-10-14', pair: 'EURUSD', direction: 'Long', result: 'Win', accountId: 'acc-plat', mt5Ticket: tkn, rMultiple: 2 };
-    data.currentSeries.push(jt); window.__stEntryTags.apply();
-    check('the trade in the journal takes them: setup, the pick at entry and why', jt.setup === 'High/Low + Mitigation + Aggression' && jt.setupAtEntry === 'High/Low + Mitigation + Aggression' && jt.entryWhy === 'Took the Asia high, slowed at the 50%', [jt.setup, jt.setupAtEntry, jt.entryWhy]);
-    jt.setup = 'Range Mitigation';
-    var pl = window.__stPbLines ? window.__stPbLines(jt) : [], plt = pl.map(function (x) { return x.label + ': ' + x.text; }).join(' / ');
-    check('a setup changed after the close: the stats keep the pick at entry, the trade says so', window.__stSetupOf(jt) === 'High/Low + Mitigation + Aggression' && /At entry: High\/Low \+ Mitigation \+ Aggression · changed after the close/.test(plt) && /Why: Took the Asia high/.test(plt), plt);
-    data.currentSeries = data.currentSeries.filter(function (x) { return x !== jt; });
+    check('a trade counts under the setup tagged on it, also one that went with nothing picked', window.__stSetupOf({ setup: 'Range Mitigation', setupAtEntry: '' }) === 'Range Mitigation' && window.__stSetupOf({ setup: 'Range Mitigation' }) === 'Range Mitigation' && window.__stSetupOf({ setupAtEntry: '' }) === null);
     check('the summary along the tabs: Balance, Equity (as MT5), Open P&L, Today, Margin, Free margin', /^Balance.+Equity.+Open P&L/.test($('.pl-sum').textContent) && /Open P&L/.test($('.pl-sum').textContent) && /Free margin/.test($('.pl-sum').textContent), $('.pl-sum').textContent);
     /* Margin only while a trade holds some, as MT5 (Nestor, 7 Nov 2026: "do we need to have margin here?" "i dont see that in MT5") */
     /* painted and read in one go: the stand-in EA's next account message replaces TB.acct; the Positions button found afresh each time (a
