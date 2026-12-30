@@ -98,14 +98,15 @@
     var bb = bar.getBoundingClientRect(); s1 = st(); $('sq-fj').click(); await W(100);
     var on = function (id) { return Array.from(document.querySelectorAll('#' + id + ' .on')).map(function (b) { return b.dataset.v; }).join(); }, fr = function (r) { return Q.lines().filter(function (l) { return l.fresh && r.test(l.x); }).length; };
     ok('the squawk page: all news, ten minutes, unless changed', on('sq-which') === '0' && on('sq-stay') === '10' && !$('sq-clear').disabled, [on('sq-which'), on('sq-stay')]);
-    fresh(42.2, 'Small wire line', { id: 43, src: 'FinancialJuice', url: 'https://www.financialjuice.com/News/3/x.aspx' }); await Q.pull(); await W(100); ok('an everyday headline is on', fr(/Small wire/) === 1);
+    fresh(42.2, 'Small wire line', { id: 43, src: 'FinancialJuice', url: 'https://www.financialjuice.com/News/33/x.aspx' }); await Q.pull(); await W(100); ok('an everyday headline is on', fr(/Small wire/) === 1);
+    fresh(42.3, 'Small wire Line, corrected', { id: 43.5, src: 'FinancialJuice', url: 'https://www.financialjuice.com/News/33/x-corrected.aspx?xy=rss' }); await Q.pull(); await W(100); ok('the same story sent again: still one line', fr(/Small wire/) === 1, Q.lines().filter(function (l) { return l.fresh; }).map(function (l) { return l.x; }));
     document.querySelector('#sq-which [data-v="1"]').click(); await W(50); ok('Big news only: it goes, the big one stays, remembered', fr(/Small wire/) === 0 && fr(/ECB cuts/) === 1 && data.settings.squawkBig === true && on('sq-which') === '1');
     document.querySelector('#sq-which [data-v="0"]').click(); await W(50); ok('...All news: back', fr(/Small wire/) === 1);
     Date.now = function () { return RD() + 7 * 60000; }; document.querySelector('#sq-stay [data-v="5"]').click(); ok('five minutes: a seven-minute-old one has gone', fr(/Small wire/) === 0 && data.settings.squawkStay === 5 && fr(/ECB cuts/) === 1); document.querySelector('#sq-stay [data-v="10"]').click(); ok('...ten: still there', fr(/Small wire/) === 1);
     Date.now = function () { return RD() + 25 * 60000; }; ok('...ten: gone after twenty-five', fr(/Small wire/) === 0); document.querySelector('#sq-stay [data-v="30"]').click(); ok('...thirty: there', fr(/Small wire/) === 1); document.querySelector('#sq-stay [data-v="10"]').click(); Date.now = RD; Q.tick(); await W(100);
     $('sq-clear').click(); await W(50); ok('Clear: gone at once, the page moves up, the button says so', bar.hidden && Math.round(s1 - st()) === Math.round(bb.height) && $('sq-clear').disabled && $('sq-clear').textContent === 'Cleared', [bar.hidden, s1, st(), $('sq-clear').textContent]); $('ticker-settings-bg').classList.remove('show');
     await W(1000); Q.tick(); await W(100); ok('...and stays gone, still switched on', bar.hidden && data.settings.squawkOn !== false && JSON.parse(localStorage.getItem('st_sq_gone')).indexOf('n42') !== -1, txt());
-    fresh(43.5, 'Brand new headline', { id: 44, src: 'FinancialJuice', url: 'https://www.financialjuice.com/News/4/x.aspx' }); await Q.pull(); await W(1000); Q.tick(); await W(100);
+    fresh(43.5, 'Brand new headline', { id: 44, src: 'FinancialJuice', url: 'https://www.financialjuice.com/News/44/x.aspx' }); await Q.pull(); await W(1000); Q.tick(); await W(100);
     ok('...back with the next headline, that one only', !bar.hidden && txt() === 'Brand new headline', txt());
     // nothing on
     db = []; Date.now = function () { return RD() + 40 * 60000; }; Q.tick(); await W(1200); Q.tick(); await W(100); ok('nothing on again', bar.hidden, txt()); Date.now = RD;
