@@ -2,9 +2,11 @@
 //  Session Terminal : squawk-feed  (Supabase Edge Function)
 //
 //  The headlines of the squawk bar (25 Dec 2026, Nestor: "cant you build the economic squawk and the headlines?").
-//  Official sources only, because the app is a paid product: news companies (CNBC, investingLive, Investing.com, TradingView) do not allow
+//  Official sources first, because the app is a paid product: news companies (CNBC, investingLive, Investing.com, TradingView) do not allow
 //  their headlines in one without permission. These publish their own releases for anyone to use, naming the source:
 //    Federal Reserve, US Census Bureau, BEA, US Trade Representative, White House (US government work), ECB (free use, source cited).
+//  FinancialJuice (30 Dec 2026): a news company, in with its permission (Nestor asked them, they said yes). Its headlines stay in its own words,
+//  under its name, linked to its page; the AI only picks them and puts them into Spanish. Its feed answers about once a minute, no oftener.
 //  The Bank of England is left out: commercial reuse needs its permission. Its rate decisions arrive through the economic calendar.
 //
 //  st_minute_tick posts here every minute (every five at the weekend); the Fed and the ECB are then read four times a minute. New items go to Claude (Haiku) once, in one call: does it move a
@@ -27,6 +29,10 @@ const MODEL = "claude-haiku-4-5";
 const ECA_SYSTEM_UID = "00000000-0000-0000-0000-000000000eca";   // the calendar's own row in the AI Meter
 const FRESH_MS = 24 * 3600_000;                                   // older than a day is not news
 const MAX_ASK = 12;
+const FJ = "FinancialJuice";
+const FJ_MS = 20 * 60_000;                                        // a wire's headline older than this is no longer news
+// its daily tables, auctions, fixings and closes: never a line, and no reason to ask the AI
+const FJ_SKIP = /Interest Rate Probabilit|Implied Volatility|Correlation Matrix|Currency Strength|Options? Expir|\b(MOC|MOO) Imbalance|Fear and Greed|\bsettles? at\b|FJElite|\bAuction\b|Bid-to-Cover|High Yield Actual|\bbills on\b|reverse repo|midpoint|financing rate|Effective Fed Funds|^Fed bids|Redbook/i;
 
 type Feed = { src: string; url: string; every: number; quick?: boolean };
 type Item = { guid: string; src: string; title: string; body: string; url: string; at: string };
@@ -39,6 +45,7 @@ const FEEDS: Feed[] = [
   { src: "US Trade Representative", url: "https://ustr.gov/rss.xml", every: 5 },
   { src: "White House", url: "https://www.whitehouse.gov/presidential-actions/feed/", every: 3 },
   { src: "White House", url: "https://www.whitehouse.gov/briefings-statements/feed/", every: 3 },
+  { src: "FinancialJuice", url: "https://www.financialjuice.com/feed.ashx?xy=rss", every: 1 },
 ];
 
 Deno.serve(async (req) => {
@@ -71,6 +78,11 @@ async function run(dry: boolean, hours: number, quick = false) {
     items = items.filter((i) => !have.has(i.guid));
     if (!items.length) return { fresh: 0, errors };
   }
+  const skip = items.filter((i) => i.src === FJ && FJ_SKIP.test(i.title));
+  items = items.filter((i) => !skip.includes(i));
+  if (skip.length && !dry) await admin.from("squawk_lines").upsert(skip.map((i) => ({ guid: i.guid, src: i.src, title: i.title.slice(0, 300), url: i.url, at: i.at, keep: false, hot: false, en: "", es: "" })), { onConflict: "guid", ignoreDuplicates: true });
+  if (!dry && !quick && min % 360 === 0) await admin.from("squawk_lines").delete().lt("created_at", new Date(now - 14 * 86400_000).toISOString());
+  if (!items.length) return { fresh: 0, errors };
   items.sort((a, b) => a.at < b.at ? -1 : 1);
   const batch = items.slice(-MAX_ASK), r = await judge(batch);
   const rows = batch.map((i, n) => {
@@ -103,12 +115,14 @@ async function read(f: Feed, now: number): Promise<{ src: string; items: Item[];
     const items: Item[] = [];
     for (const m of xml.matchAll(/<item[\s>][\s\S]*?<\/item>/gi)) {
       if (items.length >= 25) break;
-      const b = m[0], title = plain(tag(b, "title")), url = plain(tag(b, "link")), when = Date.parse(plain(tag(b, "pubDate") || tag(b, "dc:date")));
+      const b = m[0], fj = f.src === FJ, title = plain(tag(b, "title")).replace(/^FinancialJuice:\s*/, "").replace(/\uFFFD/g, "’"), url = plain(tag(b, "link")), when = Date.parse(plain(tag(b, "pubDate") || tag(b, "dc:date")));
       if (!title || !/^https:\/\//.test(url) || !Number.isFinite(when)) continue;
+      if (fj && now - when > FJ_MS) continue;
       let at = when;
       // A date with no time (the ECB's speeches): today's is news from when it is first seen, not from midnight.
       const d = new Date(when);
-      if (((d.getUTCMinutes() === 0 && [0, 4, 5, 22, 23].includes(d.getUTCHours())) || when > now) && now - when < FRESH_MS) at = now;
+      if (!fj && ((d.getUTCMinutes() === 0 && [0, 4, 5, 22, 23].includes(d.getUTCHours())) || when > now) && now - when < FRESH_MS) at = now;
+      if (fj && at > now) at = now;
       // The Census keeps one address per indicator: the month in its summary tells one release from the next.
       const body = plain(tag(b, "description")).slice(0, 500), id = f.src === "US Census Bureau" ? url + "#" + body.slice(0, 60) : url;
       items.push({ guid: id.slice(0, 400), src: f.src, title, body, url, at: new Date(at).toISOString() });
@@ -121,6 +135,7 @@ async function read(f: Feed, now: number): Promise<{ src: string; items: Item[];
 type Line = { keep: boolean; hot: boolean; en: string; es: string };
 const none: Line = { keep: false, hot: false, en: "", es: "" };
 function byRule(i: Item): Line {
+  if (i.src === FJ) { const k = /\b(Fed|FOMC|ECB|BoE|Trump|US|UK|Eurozone)\b.*\b(rates?|hike|cut|tariffs?|CPI|PCE|payrolls|GDP)\b/i.test(i.title); return k ? { keep: true, hot: false, en: i.title.slice(0, 170), es: i.title.slice(0, 170) } : none; }
   const s = i.title, hot = /FOMC statement|monetary policy decision|rate decision/i.test(s);
   const keep = hot || i.src === "US Census Bureau" || /minutes of the federal open market|economic projections|monetary policy|personal income and outlays|\bGDP\b|tariff|imports/i.test(s);
   const t = (i.src === "US Census Bureau" && i.body ? s + ": " + i.body : s).slice(0, 150);
@@ -141,6 +156,12 @@ async function judge(items: Item[]): Promise<{ lines: Line[]; error?: string }> 
     "- en: one plain English headline of at most 14 words, starting with who (Fed, ECB, White House, US ...). Use ONLY what the title and summary say. " +
     "Never add a figure, a name, a direction or a market reaction that is not there. Keep the figures given, with the period they are for. No full stop.\n" +
     "- es: the same line in natural Spanish.\n" +
+    "Items from [FinancialJuice] are a fast news wire with hundreds of lines a day. Be strict: keep only what would make a trader of EUR/USD, GBP/USD, gold, " +
+    "US indices or oil look up at once: Fed, ECB, BoE or BoJ officials on rates or policy, a top US, Eurozone, German, French or UK figure (inflation, jobs, GDP, PMI, ISM, retail sales, " +
+    "confidence), Trump or the White House on trade, tariffs, the Fed or war, an attack, escalation or ceasefire that touches oil or major powers, OPEC decisions, US crude stocks. " +
+    "false for company news, other countries' data, emerging-market officials, price levels and moves, analysts' views, schedules, diplomacy without a decision, and a follow-up that adds little to another item in the list. " +
+    "For these items set en to \"\" (the original wording is kept) and write es as a faithful translation; in a line like \"US CPI YoY Actual 3.1% (Forecast 2.9%, Previous 3.0%)\" " +
+    "es is \"IPC interanual de EE. UU. Actual 3.1% (Previsión 2.9%, Anterior 3.0%)\", figures unchanged.\n" +
     'Return ONLY a JSON array with one object per item, in order: [{"n":0,"keep":true,"hot":false,"en":"...","es":"..."}]. For keep false leave en and es empty.';
   try {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 40_000);
@@ -158,6 +179,10 @@ async function judge(items: Item[]): Promise<{ lines: Line[]; error?: string }> 
       const x = arr.find((y) => Number(y?.n) === n);
       if (!x) return rule[n];
       if (x.keep !== true) return none;
+      if (it.src === FJ) {   // their words as they are; a translation with a figure they do not have is not used
+        const own = it.title.slice(0, 220), tr = String(x.es || "").trim().slice(0, 260), has = new Set(nums(it.title));
+        return { keep: true, hot: x.hot === true, en: own, es: tr && !nums(tr).some((v) => !has.has(v)) ? tr : own };
+      }
       const en = String(x.en || "").trim().slice(0, 170), es = String(x.es || "").trim().slice(0, 190);
       // a figure the source does not have is made up: the source's own title instead
       const src = new Set(nums(it.title + " " + it.body));
