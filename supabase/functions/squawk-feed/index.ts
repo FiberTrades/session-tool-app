@@ -134,7 +134,7 @@ async function read(f: Feed, now: number, back = 0): Promise<{ src: string; item
       if (!fj && ((d.getUTCMinutes() === 0 && [0, 4, 5, 22, 23].includes(d.getUTCHours())) || when > now) && now - when < FRESH_MS) at = now;
       if (fj && at > now) at = now;
       // The Census keeps one address per indicator: the month in its summary tells one release from the next.
-      const body = plain(tag(b, "description")).slice(0, 500), id = f.src === "US Census Bureau" ? url + "#" + body.slice(0, 60) : url;
+      const body = plain(tag(b, "description")).slice(0, 500), id = f.src === "US Census Bureau" ? url + "#" + body.slice(0, 60) : fj ? url.split("?")[0] + "?xy=rss" : url;   // the feed gives one headline with and without its ?xy=rss: one line, not two
       items.push({ guid: id.slice(0, 400), src: f.src, title, body, url, at: new Date(at).toISOString() });
     }
     return { src: f.src, items, error: items.length ? undefined : "no items" };
