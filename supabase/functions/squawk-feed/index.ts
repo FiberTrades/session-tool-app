@@ -6,7 +6,7 @@
 //  their headlines in one without permission. These publish their own releases for anyone to use, naming the source:
 //    Federal Reserve, US Census Bureau, BEA, US Trade Representative, White House (US government work), ECB (free use, source cited).
 //  FinancialJuice (30 Dec 2026): a news company, in with its permission (Nestor asked them, they said yes). Its headlines stay in its own words,
-//  under its name, linked to its page; the AI only picks them and puts them into Spanish. Its feed answers about once a minute, no oftener.
+//  under its name, linked to its page; the AI only picks them and puts them into Spanish. Read every 75 seconds: its limit is one a minute.
 //  The Bank of England is left out: commercial reuse needs its permission. Its rate decisions arrive through the economic calendar.
 //
 //  st_minute_tick posts here every minute (every five at the weekend); the Fed and the ECB are then read four times a minute. New items go to Claude (Haiku) once, in one call: does it move a
@@ -58,15 +58,15 @@ Deno.serve(async (req) => {
     const dry = body?.mode === "dry", out = [await run(dry, Number(body?.hours) || 0)];
     // On weekdays the feeds that move a market at once are read again 15, 30 and 45 seconds into the minute
     const wd = new Date().getUTCDay();
-    if (!dry && wd > 0 && wd < 6) for (let n = 1; n < 4; n++) { await new Promise((r) => setTimeout(r, Math.max(0, t0 + n * 14_000 - Date.now()))); try { out.push(await run(false, 0, true)); } catch (e) { console.error("squawk-feed", String(e)); } }
+    if (!dry && wd > 0 && wd < 6) for (let n = 1; n < 4; n++) { await new Promise((r) => setTimeout(r, Math.max(0, t0 + n * 14_000 - Date.now()))); try { out.push(await run(false, 0, true, n)); } catch (e) { console.error("squawk-feed", String(e)); } }
     return json(dry ? out[0] : out, 200);
   }
   catch (e) { console.error("squawk-feed", String((e as Error)?.stack || e)); return json({ error: "failed" }, 500); }
 });
 
-async function run(dry: boolean, hours: number, quick = false) {
-  const now = Date.now(), min = Math.floor(now / 60000);
-  const got = await Promise.all(FEEDS.filter((f) => dry || (quick ? !!f.quick : min % f.every === 0)).map((f) => read(f, now)));
+async function run(dry: boolean, hours: number, quick = false, turn = 0) {
+  const now = Date.now(), min = Math.floor(now / 60000), minStart = Math.floor((now - turn * 14_000) / 60000);   // FinancialJuice refuses two reads within a minute: at 0:00, 1:14, 2:28, 3:42, then 5:00 again
+  const got = await Promise.all(FEEDS.filter((f) => dry ? !(hours && f.src !== FJ) : f.src === FJ ? minStart % 5 === turn : (quick ? !!f.quick : min % f.every === 0)).map((f) => read(f, now, dry && hours ? hours * 3600_000 : 0)));
   const errors = got.filter((g) => g.error).map((g) => g.src + ": " + g.error);
   const since = now - (dry && hours ? hours * 3600_000 : FRESH_MS), seen = new Set<string>();
   let items = got.flatMap((g) => g.items).filter((i) => Date.parse(i.at) >= since && Date.parse(i.at) <= now + 3600_000 && !seen.has(i.guid) && seen.add(i.guid));
@@ -84,7 +84,7 @@ async function run(dry: boolean, hours: number, quick = false) {
   if (!dry && !quick && min % 360 === 0) await admin.from("squawk_lines").delete().lt("created_at", new Date(now - 14 * 86400_000).toISOString());
   if (!items.length) return { fresh: 0, errors };
   items.sort((a, b) => a.at < b.at ? -1 : 1);
-  const batch = items.slice(-MAX_ASK), r = await judge(batch);
+  const batch = items.slice(dry && hours ? -30 : -MAX_ASK), r = await judge(batch);
   const rows = batch.map((i, n) => {
     const v = r.lines[n];
     return { guid: i.guid, src: i.src, title: i.title.slice(0, 300), url: i.url, at: i.at, keep: v.keep, hot: v.hot, en: v.en, es: v.es };
@@ -105,7 +105,7 @@ function plain(s: string): string {
   t = dec(t).replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ");
   return dec(t).replace(/\s+/g, " ").trim();
 }
-async function read(f: Feed, now: number): Promise<{ src: string; items: Item[]; error?: string }> {
+async function read(f: Feed, now: number, back = 0): Promise<{ src: string; items: Item[]; error?: string }> {
   try {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 12_000);
     const resp = await fetch(f.url, { signal: ctl.signal, headers: { "user-agent": "Mozilla/5.0 (compatible; RSS reader)", accept: "application/rss+xml, application/xml, text/xml, */*" } });
@@ -114,10 +114,10 @@ async function read(f: Feed, now: number): Promise<{ src: string; items: Item[];
     const tag = (b: string, n: string) => (b.match(new RegExp("<" + n + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + n + ">", "i")) || [])[1] || "";
     const items: Item[] = [];
     for (const m of xml.matchAll(/<item[\s>][\s\S]*?<\/item>/gi)) {
-      if (items.length >= 25) break;
+      if (items.length >= (back ? 100 : 25)) break;
       const b = m[0], fj = f.src === FJ, title = plain(tag(b, "title")).replace(/^FinancialJuice:\s*/, "").replace(/\uFFFD/g, "’"), url = plain(tag(b, "link")), when = Date.parse(plain(tag(b, "pubDate") || tag(b, "dc:date")));
       if (!title || !/^https:\/\//.test(url) || !Number.isFinite(when)) continue;
-      if (fj && now - when > FJ_MS) continue;
+      if (fj && now - when > (back || FJ_MS)) continue;
       let at = when;
       // A date with no time (the ECB's speeches): today's is news from when it is first seen, not from midnight.
       const d = new Date(when);
@@ -159,15 +159,15 @@ async function judge(items: Item[]): Promise<{ lines: Line[]; error?: string }> 
     "Items from [FinancialJuice] are a fast news wire with hundreds of lines a day. Be strict: keep only what would make a trader of EUR/USD, GBP/USD, gold, " +
     "US indices or oil look up at once: Fed, ECB, BoE or BoJ officials on rates or policy, a top US, Eurozone, German, French or UK figure (inflation, jobs, GDP, PMI, ISM, retail sales, " +
     "confidence), Trump or the White House on trade, tariffs, the Fed or war, an attack, escalation or ceasefire that touches oil or major powers, OPEC decisions, US crude stocks. " +
-    "false for company news, other countries' data, emerging-market officials, price levels and moves, analysts' views, schedules, diplomacy without a decision, and a follow-up that adds little to another item in the list. " +
+    "Always false: data of any other country (Switzerland, Russia, Korea, Finland, China ...) unless it is a central bank's rate decision, China's spending and planning announcements, company news, emerging-market officials, price levels and moves, analysts' views, schedules, diplomacy without a decision, and a follow-up that adds little to another item in the list. " +
     "For these items set en to \"\" (the original wording is kept) and write es as a faithful translation; in a line like \"US CPI YoY Actual 3.1% (Forecast 2.9%, Previous 3.0%)\" " +
-    "es is \"IPC interanual de EE. UU. Actual 3.1% (Previsión 2.9%, Anterior 3.0%)\", figures unchanged.\n" +
+    "es is \"IPC interanual de EE. UU. Actual 3.1% (Previsión 2.9%, Anterior 3.0%)\", figures and those three words unchanged.\n" +
     'Return ONLY a JSON array with one object per item, in order: [{"n":0,"keep":true,"hot":false,"en":"...","es":"..."}]. For keep false leave en and es empty.';
   try {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 40_000);
     const resp = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", signal: ctl.signal, headers: { "content-type": "application/json", "x-api-key": ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: MODEL, max_tokens: 2200, system, messages: [{ role: "user", content: list }] }),
+      body: JSON.stringify({ model: MODEL, max_tokens: 3200, system, messages: [{ role: "user", content: list }] }),
     });
     const data: Any = await resp.json(); clearTimeout(timer);
     if (!resp.ok) return { lines: rule, error: data?.error?.message || "HTTP " + resp.status };
