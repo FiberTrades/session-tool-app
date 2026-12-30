@@ -75,25 +75,25 @@
     // ======== ticker ON
     window.scrollTo(0, 0);
     var b = bar.getBoundingClientRect(), mid = b.top + b.height / 2;
-    var pts = [4, 0.25 * b.width, 0.5 * b.width, 0.75 * b.width, b.width - 40];
+    var pts = [4, 0.25 * b.width, 0.5 * b.width, 0.75 * b.width, b.width - 80];
     var pr = pts.map(function (x) { return document.elementFromPoint(x, mid); });
     ok('on: a click on the symbols still reaches TradingView', pr.every(function (h) { return h && h.tagName === 'IFRAME'; }), pr.map(at));
-    var lg = document.elementFromPoint(b.width - 14, mid);
-    ok("on: TradingView's logo at the right end lands on the settings button", lg === open, at(lg));
-    ok('on: at rest our copy of the logo is invisible, so the real one shows', getComputedStyle(open.querySelector('.tk-pill')).opacity === '0', getComputedStyle(open.querySelector('.tk-pill')).opacity);
+    var lg = document.elementFromPoint(b.width - 14, mid), pq = open.querySelector('.tk-pill').getBoundingClientRect();
+    ok("on: TradingView's logo is theirs: not covered, and pressing it reaches them (their terms)", lg && lg.tagName === 'IFRAME' && pq.right <= b.right - 29, [at(lg), pq.right, b.right]);
+    ok('on: the newspaper just left of it is the settings button', open.contains(document.elementFromPoint(pq.left + pq.width / 2, mid)) && getComputedStyle(open.querySelector('.tk-pill')).opacity === '1' && pq.width <= 31 && b.right - pq.right < 36 && open.querySelector('svg').innerHTML === logoBtn.querySelector('svg').innerHTML, [pq.left, pq.right]);
     var s = getComputedStyle(open);
     ok('on: it can be seen through', s.backgroundColor === 'rgba(0, 0, 0, 0)' && s.borderTopWidth === '0px', s.backgroundColor);
     ok('on: it shows as clickable', s.cursor === 'pointer', s.cursor);
     open.click();
     await W(100);
-    ok('on: clicking the logo opens the ticker settings', bg.classList.contains('show') && $('tk-onoff').checked === true);
+    ok('on: clicking the newspaper opens the ticker settings', bg.classList.contains('show') && $('tk-onoff').checked === true);
     bg.classList.remove('show');
     ok('no sideways scroll', document.documentElement.scrollWidth <= innerWidth, document.documentElement.scrollWidth);
 
     // pinned or not, it stays over the tape
     bar.classList.remove('ticker-bar--sticky');
     var o2 = open.getBoundingClientRect(), b2 = bar.getBoundingClientRect();
-    ok('scrolls-away mode: still over the logo', Math.abs(o2.top - b2.top) <= 2 && Math.abs(o2.right - b2.right) <= 2 && Math.abs(o2.height - b2.height) <= 3, [o2.top, b2.top, o2.height, b2.height]);
+    ok('scrolls-away mode: still beside the logo', Math.abs(o2.top - b2.top) <= 2 && Math.abs(b2.right - o2.right - 31) <= 2 && Math.abs(o2.height - b2.height) <= 3, [o2.top, b2.top, o2.height, b2.height]);
     bar.classList.add('ticker-bar--sticky');
 
     // ======== the calendar's title and glass, in the middle of the box
