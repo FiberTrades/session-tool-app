@@ -32,7 +32,7 @@ const MAX_ASK = 12;
 const FJ = "FinancialJuice";
 const FJ_MS = 20 * 60_000;                                        // a wire's headline older than this is no longer news
 // its daily tables, auctions, fixings and closes: never a line, and no reason to ask the AI
-const FJ_SKIP = /Interest Rate Probabilit|Implied Volatility|Correlation Matrix|Currency Strength|Options? Expir|\b(MOC|MOO) Imbalance|Fear and Greed|\bsettles? at\b|FJElite|\bAuction\b|Bid-to-Cover|High Yield Actual|\bbills on\b|reverse repo|midpoint|financing rate|Effective Fed Funds|^Fed bids|Redbook/i;
+const FJ_SKIP = /Interest Rate Probabilit|Implied Volatility|Correlation Matrix|Currency Strength|Options? Expir|\b(MOC|MOO) Imbalance|Fear and Greed|\bsettles? at\b|FJElite|\bAuction\b|Bid-to-Cover|High Yield Actual|\bbills on\b|reverse repo|midpoint|financing rate|Effective Fed Funds|^Fed bids|Redbook|^China(?:'s|’s)? (?:state planner|NDRC)|^(?:Swiss|Russian?|S\.? ?Korean?|South Korean?|Korea|Finnish|Swedish|Norwegian|Danish|Turkish|Indian?|Brazil(?:ian)?|Mexic(?:o|an)|Taiwan) .*\b(?:Actual|PMI|GDP|CPI|output|retail sales|KOF)\b/i;
 
 type Feed = { src: string; url: string; every: number; quick?: boolean };
 type Item = { guid: string; src: string; title: string; body: string; url: string; at: string };
