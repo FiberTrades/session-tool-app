@@ -109,8 +109,8 @@
       var tb0 = $('.ph-sheet [data-plbrk]');
       check('the sheet: Take a break under Execute', !!tb0 && tb0.getBoundingClientRect().bottom <= innerHeight, [win.className, tb0 && Math.round(tb0.getBoundingClientRect().bottom), innerHeight]);
       tb0.click(); await W(300);
-      var bm0 = $('#stpr-menu.show'), bq = bm0 && bm0.getBoundingClientRect(), at0 = bq && document.elementFromPoint(bq.left + bq.width / 2, bq.top + 24);
-      check('...its choices over the sheet, on screen', bm0 && bm0.querySelectorAll('[data-plbrkv]').length === 5 && at0 && bm0.contains(at0) && bq.top >= 0 && bq.bottom <= innerHeight && bq.left >= 0 && bq.right <= innerWidth, bq && [bq.left, bq.top, bq.right, bq.bottom]);
+      var bm0 = $('.ph-sheet .pl-bk'), bq = bm0 && bm0.getBoundingClientRect(), at0 = bq && document.elementFromPoint(bq.left + bq.width / 2, bq.top + 24);
+      check('...its choices in the sheet, on screen', bm0 && bm0.querySelectorAll('[data-plbrkv]').length === 5 && at0 && bm0.contains(at0) && bq.top >= 0 && bq.bottom <= innerHeight && bq.left >= 0 && bq.right <= innerWidth, bq && [bq.left, bq.top, bq.right, bq.bottom]);
       bm0.querySelector('[data-plbrkv="2h"]').click(); await W(300); $('[data-plbrkgo="2h"]').click(); await W(800);
       check('a 2-hour break: the sheet\'s Execute locked with the time left, the lock under the title', $('.ph-sheet .pl-x.lock') && /^Locked(1:59:5\d|2:00:00)$/.test($('.ph-sheet .pl-x').textContent) && /On a break/.test($('.ph-sheet .pl-lks').textContent), [$('.ph-sheet .pl-x').textContent, $('.ph-sheet .pl-lks') && $('.ph-sheet .pl-lks').textContent]);
       var mg1 = Array.prototype.map.call(document.querySelectorAll('.ph-pos [data-tma]'), function (b) { return b.getAttribute('data-tma') + (b.disabled ? ':off' : ':on'); }).join(',');
@@ -269,9 +269,9 @@
     check('the Trade Manager: SELL / BUY prices, Market / Limit / Stop, amount / % balance / Lots', mm.classList.contains('pl-mm') && /\d\.\d{5}/.test($('.pl-qs').textContent) && /\d\.\d{5}/.test($('.pl-qb').textContent) && document.querySelectorAll('.pl-seg').length === 2 && /Market/.test(mm.textContent) && /% balance/.test(mm.textContent),
       [$('.pl-qs').textContent, $('.pl-qb').textContent]);
     var labs = Array.prototype.map.call(mm.querySelectorAll('.pl-r > span:first-child'), function (x) { return x.textContent; });
-    check('its rows: Risk, Stop, Take profit, Break-even, Partial close, Trades today', /^Risk/.test(labs[0]) && /^Stop/.test(labs[1]) && labs[2] === 'Take profit' && labs[3] === 'Break-even' && labs[4] === 'Partial close' && labs[5] === 'Trades today', labs);
+    check('its rows: Risk, Stop, Take profit, Trades today - Break-even and Partial close are in More settings only (30 Dec 2026)', /^Risk/.test(labs[0]) && /^Stop/.test(labs[1]) && labs[2] === 'Take profit' && labs[3] === 'Trades today' && labs.length === 4, labs);
     var ws = Array.prototype.map.call(mm.querySelectorAll('.pl-box'), function (x) { return Math.round(x.getBoundingClientRect().width); });
-    check('every value box one width (124 px since 28 Oct 2026), the stop box too', ws.length === 5 && ws.every(function (w) { return w === 124; }), ws);
+    check('every value box one width (124 px since 28 Oct 2026), the stop box too', ws.length === 3 && ws.every(function (w) { return w === 124; }), ws);
     var smm = mm.querySelector('.pl-box.two.mm'), sem = smm ? Array.prototype.map.call(smm.querySelectorAll('em'), function (e) { return e.textContent; }) : [], sin = smm ? smm.querySelectorAll('input') : [];
     var emR = smm ? Array.prototype.map.call(smm.querySelectorAll('em'), function (e) { return e.getBoundingClientRect(); }) : [], inR = Array.prototype.map.call(sin, function (e) { return e.getBoundingClientRect(); }), rkH = Math.round(mm.querySelector('.pl-box').getBoundingClientRect().height);
     var lbR = smm ? Array.prototype.map.call(smm.querySelectorAll('label'), function (e) { return e.getBoundingClientRect(); }) : [];
@@ -472,11 +472,12 @@
     var tbk = $('#stpr-mm [data-plbrk]');
     check('Take a break under Execute', !!tbk && /Take a break/.test(tbk.textContent));
     tbk.click(); await W(300);
-    var bm = $('#stpr-menu.show'), bmr = bm && bm.getBoundingClientRect(), tbr = $('#stpr-mm [data-plbrk]').getBoundingClientRect();
-    check('...how long: 1 hour, 2 hours, 4 hours, until the next session, until tomorrow - above the button, on screen', bm && Array.prototype.map.call(bm.querySelectorAll('[data-plbrkv]'), function (b) { return b.textContent; }).join('|') === '1 hour|2 hours|4 hours|Until the next session|Until tomorrow' && bmr.bottom <= tbr.top + 1 && bmr.top >= 0 && bmr.right <= innerWidth,
-      bm && [Math.round(bmr.top), Math.round(bmr.bottom), Math.round(tbr.top), bm.textContent.slice(0, 80)]);
+    var bm = $('#stpr-mm .pl-bk'), bmr = bm && bm.getBoundingClientRect(), tbr = $('#stpr-mm [data-plbrk]').getBoundingClientRect(), mmr = $('#stpr-mm').getBoundingClientRect();
+    check('...how long: 1 hour, 2 hours, 4 hours, until the next session, until tomorrow - in the panel under the button, no pop-up (30 Dec 2026)', bm && !$('#stpr-menu.show') && Array.prototype.map.call(bm.querySelectorAll('[data-plbrkv]'), function (b) { return b.textContent; }).join('|') === '1 hour|2 hours|4 hours|Until next session|Until tomorrow' && bmr.top >= tbr.bottom - 1 && bmr.bottom <= mmr.bottom + 1 && bmr.left >= mmr.left && bmr.right <= mmr.right && bmr.bottom <= innerHeight && Array.prototype.every.call(bm.querySelectorAll('button'), function (b) { return b.scrollWidth <= b.clientWidth; }),
+      bm && [Math.round(bmr.top), Math.round(bmr.bottom), Math.round(tbr.bottom), Math.round(mmr.bottom), bm.textContent.slice(0, 80)]);
+    $('#stpr-mm [data-plbrk]').click(); await W(300); check('...the button again closes it', !$('#stpr-mm .pl-bk') && $('#stpr-mm [data-plbrk]').getAttribute('aria-expanded') === 'false'); $('#stpr-mm [data-plbrk]').click(); await W(300); bm = $('#stpr-mm .pl-bk'); check('...and once more opens it', !!bm);
     bm.querySelector('[data-plbrkv="1h"]').click(); await W(300);
-    check('...a pick asks once more: no new entries on FTMO 70K until then, it can\'t be lifted early', /No new entries on FTMO 70K until \d\d:\d\d\. It can’t be lifted early\./.test($('#stpr-menu').textContent) && $('[data-plbrkgo="1h"]'), $('#stpr-menu').textContent);
+    check('...a pick asks once more: no new entries on FTMO 70K until then, it can\'t be lifted early', /No new entries on FTMO 70K until \d\d:\d\d\. It can’t be lifted early\./.test($('#stpr-mm .pl-bk').textContent) && $('[data-plbrkgo="1h"]'), $('#stpr-mm .pl-bk').textContent);
     $('[data-plbrkgo="1h"]').click(); await W(800);
     check('the break starts: an hour on this account', acP.ruleBreak && Math.abs(acP.ruleBreak.until - Date.now() - 3600000) < 5000, acP.ruleBreak);
     var lk = $('#stpr-mm .pl-lks');
@@ -493,23 +494,25 @@
     delete acP.ruleBreak; window.dispatchEvent(new CustomEvent('st-rules-change')); await W(600);
     check('the break over: Execute back, the lock gone', $('#stpr-mm .pl-x').textContent === 'Execute' && !$('#stpr-mm .pl-x').disabled && !$('#stpr-mm .pl-lks'), [$('#stpr-mm .pl-x').textContent, !!$('#stpr-mm .pl-lks')]);
     // a break of his own length (Nestor, 26 Oct 2026: "a user can type in how long for"): For h + min, or Until a time; the same confirm
-    var setv = function (sel, v) { var i0 = $('#stpr-menu ' + sel); i0.value = v; i0.dispatchEvent(new Event('input', { bubbles: true })); };
+    var setv = function (sel, v) { var i0 = $('#stpr-mm .pl-bk ' + sel); i0.value = v; i0.dispatchEvent(new Event('input', { bubbles: true })); };
     $('#stpr-mm [data-plbrk]').click(); await W(300);
-    check('Take a break: the presets, then For [h] [min] and Until [time]', $('#stpr-menu [data-plbkh]') && $('#stpr-menu [data-plbkm]') && $('#stpr-menu [data-plbku]') && $('#stpr-menu [data-plbkfor]') && $('#stpr-menu [data-plbkuntil]') && document.querySelectorAll('#stpr-menu [data-plbrkv]').length === 5, $('#stpr-menu').textContent.slice(0, 160));
-    $('#stpr-menu [data-plbkfor]').click(); await W(200);
-    check('...nothing typed: it says what to type, no break', $('#stpr-menu .pl-bke') && !$('#stpr-menu .pl-bke').hidden && /1 minute to 24 hours/.test($('#stpr-menu .pl-bke').textContent) && !acP.ruleBreak);
-    setv('[data-plbkh]', '1'); setv('[data-plbkm]', '30'); $('#stpr-menu [data-plbkfor]').click(); await W(250);
+    check('Take a break: the presets, then For [h] [min] and Until [time]', $('#stpr-mm .pl-bk [data-plbkh]') && $('#stpr-mm .pl-bk [data-plbkm]') && $('#stpr-mm .pl-bk [data-plbku]') && $('#stpr-mm .pl-bk [data-plbkfor]') && $('#stpr-mm .pl-bk [data-plbkuntil]') && document.querySelectorAll('#stpr-mm .pl-bk [data-plbrkv]').length === 5, $('#stpr-mm .pl-bk').textContent.slice(0, 160));
+    $('#stpr-mm .pl-bk [data-plbkfor]').click(); await W(200);
+    check('...nothing typed: it says what to type, no break', $('#stpr-mm .pl-bk .pl-bke') && !$('#stpr-mm .pl-bk .pl-bke').hidden && /1 minute to 24 hours/.test($('#stpr-mm .pl-bk .pl-bke').textContent) && !acP.ruleBreak);
+    var bl = ['[data-plbkh]', '[data-plbkm]', '[data-plbku]'].map(function (q) { var i1 = $('#stpr-mm ' + q); i1.focus(); return getComputedStyle(i1).borderTopColor; }); document.activeElement.blur();
+    check('...the box typed in has a blue border (30 Dec 2026)', bl.every(function (c) { return c === 'rgb(41, 98, 255)'; }), bl);
+    setv('[data-plbkh]', '1'); setv('[data-plbkm]', '30'); $('#stpr-mm')._h = ''; await W(1300); check('...what is typed stays through the panel\'s repaints', $('#stpr-mm [data-plbkh]').value === '1' && $('#stpr-mm [data-plbkm]').value === '30'); $('#stpr-mm .pl-bk [data-plbkfor]').click(); await W(250);
     var t90 = new Date(Date.now() + 90 * 60000), hm90 = String(t90.getHours()).padStart(2, '0') + ':' + String(t90.getMinutes()).padStart(2, '0');
-    check('...1 h 30: asks once more, until that time, can\'t be lifted early', /Take a break · 1 h 30 min/.test($('#stpr-menu').textContent) && $('#stpr-menu').textContent.indexOf('until ' + hm90) >= 0 && /can’t be lifted early/.test($('#stpr-menu').textContent), $('#stpr-menu').textContent);
-    $('#stpr-menu [data-plbrkgo]').click(); await W(600);
+    check('...1 h 30: asks once more, until that time, can\'t be lifted early', /1 h 30 min/.test($('#stpr-mm .pl-bk').textContent) && $('#stpr-mm .pl-bk').textContent.indexOf('until ' + hm90) >= 0 && /can’t be lifted early/.test($('#stpr-mm .pl-bk').textContent), $('#stpr-mm .pl-bk').textContent);
+    $('#stpr-mm .pl-bk [data-plbrkgo]').click(); await W(600);
     check('...Start the break: an hour and a half on this account, Execute locked', acP.ruleBreak && Math.abs(acP.ruleBreak.until - Date.now() - 90 * 60000) < 5000 && acP.ruleBreak.kind === 'custom' && $('#stpr-mm .pl-x.lock'), acP.ruleBreak);
     delete acP.ruleBreak; window.dispatchEvent(new CustomEvent('st-rules-change')); await W(400);
     $('#stpr-mm [data-plbrk]').click(); await W(300);
     var t2 = new Date(Date.now() + 2 * 3600000 + 5 * 60000), hm2 = String(t2.getHours()).padStart(2, '0') + ':' + String(t2.getMinutes()).padStart(2, '0');
-    setv('[data-plbku]', hm2); $('#stpr-menu [data-plbkuntil]').click(); await W(250);
-    check('...Until a time: the confirm names it', $('#stpr-menu').textContent.indexOf('until ' + hm2) >= 0 && $('#stpr-menu [data-plbrkgo]'), $('#stpr-menu').textContent);
-    $('#stpr-menu [data-plbrkno]').click(); await W(200);
-    check('...Cancel: no break', !acP.ruleBreak && !$('#stpr-menu.show') && !$('#stpr-mm .pl-x.lock'));
+    setv('[data-plbku]', hm2); $('#stpr-mm .pl-bk [data-plbkuntil]').click(); await W(250);
+    check('...Until a time: the confirm names it', $('#stpr-mm .pl-bk').textContent.indexOf('until ' + hm2) >= 0 && $('#stpr-mm .pl-bk [data-plbrkgo]'), $('#stpr-mm .pl-bk').textContent);
+    $('#stpr-mm .pl-bk [data-plbrkno]').click(); await W(200);
+    check('...Cancel: no break', !acP.ruleBreak && !$('#stpr-mm .pl-bk') && !$('#stpr-mm .pl-x.lock'));
 
     // ---- Session Indicator once, the theme, the range buttons ----
     var si0 = P._cfg().mini; $('[data-plsi]').click(); await W(300);
