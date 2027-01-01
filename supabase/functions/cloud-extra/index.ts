@@ -19,6 +19,7 @@
 
 import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { owesCode } from "../_shared/two_step.ts";
 
 const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") ?? "", {
   apiVersion: "2024-06-20",
@@ -48,7 +49,7 @@ Deno.serve(async (req) => {
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!jwt) return json({ error: "not signed in" }, 401);
   const { data: userRes, error: userErr } = await admin.auth.getUser(jwt);
-  if (userErr || !userRes?.user) return json({ error: "not signed in" }, 401);
+  if (userErr || !userRes?.user || owesCode(userRes.user, jwt)) return json({ error: "not signed in" }, 401);
   const userId = userRes.user.id;
 
   let body: { op?: string };

@@ -27,6 +27,7 @@
 //      checking the signature anyone could mint one claiming the admin's email.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { owesCode } from "../_shared/two_step.ts";
 const ADMIN_EMAIL = "be.o2@hotmail.com";
 
 const CORS = {
@@ -57,6 +58,7 @@ async function verifiedEmail(req: Request): Promise<string | null> {
     });
     if (!r.ok) return null;                       // invalid, expired, or revoked
     const u = await r.json();
+    if (owesCode(u, tok)) return null;
     const e = String((u && u.email) || "").toLowerCase();
     return e || null;
   } catch { return null; }

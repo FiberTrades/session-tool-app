@@ -14,6 +14,7 @@
 // Deploy with "Verify JWT" OFF (the cron has no JWT; this function checks both itself):
 //   supabase functions deploy firm-rules --project-ref figozyxoyobixadhqewr --use-api --no-verify-jwt
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { owesCode } from "../_shared/two_step.ts";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -216,7 +217,7 @@ async function userOf(req: Request): Promise<{ id: string; email: string } | nul
   const tok = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   if (!tok) return null;
   const { data, error } = await admin.auth.getUser(tok);
-  if (error || !data?.user) return null;
+  if (error || !data?.user || owesCode(data.user, tok)) return null;
   return { id: data.user.id, email: String(data.user.email || "").toLowerCase() };
 }
 
